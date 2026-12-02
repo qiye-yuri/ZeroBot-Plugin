@@ -2274,3 +2274,7 @@ node --check internal/localadmin/assets/overview.js通过；node --test scripts/
 ## 2026-11-16 PR70核对合并
 
 按用户要求核对并合并[PR #70](https://github.com/qiye-yuri/ZeroBot-Plugin/pull/70)。锁定头44671627，合并提交5e566628，合并树完全一致；无待处理审查意见或合并冲突。复用对应相同源码的72项Go测试、6个隔离场景和构建结果，1项既有真实测试未启用，GitHub无CI检查项。原工作区5份功能实现仍一致，日常程序和配置未改，本轮未调用真实模型或发送QQ消息。实际QQ未验收范围继续保留，详见[交付说明](voice-document-delivery.md)。其他未上传内容仅盘点，不混入本次合并。
+
+## 2026-12-02 PR71角色卡核对合并
+
+按用户要求核对并合并[PR #71](https://github.com/qiye-yuri/ZeroBot-Plugin/pull/71)。锁定头d1b1c8ea，合并提交33ba2070，合并树完全一致；无冲突或待处理审查意见。源码、基线及候选哈希未变，复核已有167项Go测试、51项离线界面测试和构建结果；无GitHub CI检查项，不记为CI通过。本轮未重新部署、不修改日常人物或角色卡库、不调用真实模型。既有验证与未验收范围见[角色卡交付](persona-cards-delivery.md)，其他未提交功能保持。
