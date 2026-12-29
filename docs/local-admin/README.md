@@ -266,7 +266,7 @@ R14文档导航整理已完成，上传及合并状态见[交付记录](github-d
 
 - [AI画图参考图](aiimage-reference.md)：同条QQ图文输入、图片编辑接口及输入预算。
 
-- [消息撤回状态检查](message-recall.md)
+- [消息撤回状态检查](message-recall.md) · [引用撤回与费用联测](self-test.md#引用撤回与费用联测)
 
 
 ## 链接阅读、深度搜索与独立费用查询

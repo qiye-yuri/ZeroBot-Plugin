@@ -2379,3 +2379,25 @@ go run ./scripts/smoke-local-admin.go -binary-name zerobot-sd-webui.exe
 ```
 
 如需单独复验真实本机 WebUI，请先确认服务空闲且允许使用 GPU，再给 `smoke-aiimage-local.go` 追加 `-draw`。这会执行一次文生图和一次图生图，仍使用独立 OneBot。可追加 `-model` 和本机已安装的模型简称或哈希选择第一次使用的模型。
+
+## 引用撤回与费用联测
+
+用 [smoke-recall.go](../../scripts/smoke-recall.go) 联测图片引用、消息撤回和画图费用。在独立 Windows 副本中按[隔离环境准备说明](aiimage-cloud-acceptance.md#复跑入口)备齐固定资源，从仓库根目录执行。运行者需能启动本地进程、监听回环地址并写入测试目录。脚本自建 OneBot、合成身份、后台配置和账本，无需日常后台账号或真实密钥。
+
+```powershell
+$env:CGO_ENABLED = '0'
+go vet ./scripts/smoke-recall.go
+go generate main.go
+go build -trimpath -o .local/bin/zerobot-recall.exe .
+go run ./scripts/smoke-recall.go -binary .local/bin/zerobot-recall.exe -out .local/recall-acceptance
+```
+
+上例给出两个参数的默认值。`-out` 接受相对路径或绝对路径，每次在其下新建 `run-*`。成功时，终端和 `integration-result.json` 输出相同的摘要。复用目录可能留有上次的成功报告，先检查本次退出码为 0，再看 `passed`、`isolated` 和下列三项是否都为 `true`。建议每批使用独立目录，报告和账本仅留本机。
+
+- `independentCostConfigVerified` 检查费用密钥独立保存和回读，响应不回显密钥，绘图配置和预算不变，后续绘图仍用原绘图密钥。
+- `compatibleUsageKeepsReserve` 检查兼容接口返回完整用量时仍保留每次 0.10 美元的预留。生成中撤回指令后不发结果，已提交的请求仍占用预算。模拟 HTTP 400 后保留待核实金额。
+- `actualCreditStopsGeneration` 检查月预算还有余量时，确认的模拟余额 0.05 美元不足以预留 0.10 美元，生成在提交前被拦截，余额不变。另用 `budgetStopVerified` 核对月预算用尽时的提示。
+
+2026-12-29 在隔离副本复验通过。有效引用保留原图字节，跨会话引用被拒，已知撤回的引用未再读取平台消息或下载图片。每轮本地模拟服务收到 1 次图片编辑、2 次文生图和 1 次故意触发的错误请求。默认目录及含空格的中文相对、绝对路径均通过，空路径、文件占位和摘要写入失败均返回非零退出码。
+
+画图、图像服务和后台共 233 项 Go 测试通过，其中 54 项重点用例另跑 5 轮。额度对账脚本测试、画图预算、引用回复、测试数据隔离及后台 153 项检查通过。未调用真实费用查询接口或模型，未发送真实 QQ 消息。以上金额均为测试数据。

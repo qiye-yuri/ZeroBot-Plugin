@@ -71,4 +71,4 @@ GIF 按帧和份数预留，结算时只使用整次请求的可信用量，帧�
 - 后台私有目录中的 `image-costs.sqlite` 和 `image-costs-backup-*.sqlite` 包含密钥。`.local/image-budget-audit/actual-credit-latest.json` 是最近一次查询报告。账本、凭据和报告均留在本机。
 - 进程异常退出或结算失败可能留下处理中记录。确认余额若持续被拦截，先停止新增请求、备份账本并逐笔核实在途任务与平台费用。不要删库清账。旧版本不识别新额度，回退前先暂停画图并保留账本。
 
-[配置与预算](aiimage.md) · [2.6 参数和估价](aiimage-26.md) · [隔离验证范围](aiimage-cloud-acceptance.md)
+[配置与预算](aiimage.md) · [2.6 参数和估价](aiimage-26.md) · [隔离验证范围](aiimage-cloud-acceptance.md) · [引用撤回与费用联测](self-test.md#引用撤回与费用联测)
