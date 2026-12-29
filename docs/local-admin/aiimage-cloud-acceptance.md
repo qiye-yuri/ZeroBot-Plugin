@@ -2,6 +2,14 @@
 
 2026-12-29，从 `master` 的 [7a5cfef7](https://github.com/qiye-yuri/ZeroBot-Plugin/commit/7a5cfef7d8ff58412be56181829933564b3fae34) 单独整理。使用步骤见 [GPT Image 2.6](aiimage-26.md) 和[用量、额度与对账](aiimage-usage-costs.md)。本批包含静态画图、确认额度、组织对账及必要的命令和后台接入。动图与本地 SD WebUI 功能单独处理。
 
+## 合并与复验
+
+2026-12-29，[PR #77](https://github.com/qiye-yuri/ZeroBot-Plugin/pull/77) 已合入 `master`，共 1 个提交、46 份文件。[合并提交 `30a9d59a`](https://github.com/qiye-yuri/ZeroBot-Plugin/commit/30a9d59a84d7a47246ee3f9f42bdacce21d6dc9f) 的两个父提交依次为 `7a5cfef7` 和 [`4c5faeb8`](https://github.com/qiye-yuri/ZeroBot-Plugin/commit/4c5faeb8bd53f27fb2f844234c73276efc073483)。合并文件树与送审版本完全一致。GitHub 未返回 CI 检查项，未发现待处理的审查意见。
+
+合并前从送审提交重新构建，程序与上传时留存的候选逐字节一致。下文的 215 项 Go 顶层测试、独立对账命令测试、47 项界面检查、153 项后台整机检查和 24 种模拟响应组合均复跑通过。29 项定向测试另做 5 轮乱序复跑。通过两个独立数据库连接模拟确认额度和写入对账记录失败，连续 5 轮验证事务回滚、跨年、到期边界与迟到的低额账单。
+
+隔离升级后，两笔旧记录逐字段未变。另取用完额度后的账本副本，恢复升级前的配置，暂停画图后回退程序，再次升级。三个阶段的账本文件均逐字节不变，旧程序仍读取原月预算，再次升级后仍使用原额度周期，剩余金额为零。此演练没有更换日常程序，也未访问真实账户。
+
 ## 本批修正
 
 | 核对项 | 结果 |
@@ -24,7 +32,7 @@
 
 ## 复跑入口
 
-在备有项目固定资源的独立 Windows 副本中执行。使用项目指定的 Go 工具链、Node.js 22 及以上版本、Playwright 和 Chrome。终端从项目根目录启动。不要把日常服务的数据、配置、浏览器资料或登录连接复制到测试目录。
+在备有项目固定资源的独立 Windows 副本中执行。使用项目指定的 Go 工具链、Node.js 22 及以上版本、Playwright 和 Chrome。终端从项目根目录启动。Go 测试会以各包目录为工作目录，离线复跑前按 [PrepareFixture](../../internal/adminqa/harness_windows.go) 的清单，在副本根目录及 `plugin/aiimage`、`internal/localadmin` 下分别准备固定资源，避免初始化时尝试联网获取图片和字体。不要把日常服务的数据、配置、浏览器资料或登录连接复制到测试目录。
 
 ```powershell
 go test -count=1 -shuffle=on -skip '^TestReal' ./internal/imagegen ./plugin/aiimage ./internal/localadmin
