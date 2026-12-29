@@ -1677,3 +1677,5 @@ PR #46、#47、#48、#49已在真实非空验收和用户收件确认后依次�
 基于 `cb2869fb` 补齐[群日记隔离联测](self-test.md#群日记带时间戳联测)。模拟 OneBot 按群保存历史，原有无日期素材、共享限流、读取失败和权限场景继续通过。新增场景核对北京时间日期边界、跨群过滤、更正顺序、群人设和群总结模型选择。当天没有材料时不调用模型。
 
 本批只更新验收工具、测试和说明，机器人运行代码与命令未变。自动化与隔离复验通过，未部署，未做真实 QQ 或付费模型验收。
+
+2026-12-30，[PR #81](https://github.com/qiye-yuri/ZeroBot-Plugin/pull/81) 已合入 `master`。[合并提交 32d4aa76](https://github.com/qiye-yuri/ZeroBot-Plugin/commit/32d4aa76b58a614e1f3ab6b7ec2b8e7c27f4503c) 与[送审提交 59766d95](https://github.com/qiye-yuri/ZeroBot-Plugin/commit/59766d95037e365cbf8d8cf467a743a080c24523) 的文件树一致。[合入复验](self-test.md#2026-12-30-群日记联测合入复验)通过。GitHub 未返回自动检查记录。
