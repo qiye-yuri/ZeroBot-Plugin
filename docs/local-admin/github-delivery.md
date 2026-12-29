@@ -813,3 +813,9 @@ PR #50部署记录：2026-10-28 11:43已部署并完成独立检查，程序哈�
 ## 2026-12-29 PR72 群主动接话合并
 
 [PR #72](https://github.com/qiye-yuri/ZeroBot-Plugin/pull/72) 已合入 `master`。合并前核对了 2 次提交和 16 份文件，没有待处理的审查意见。合并时锁定 `28bbf28d`，[合并提交 `e49781f2`](https://github.com/qiye-yuri/ZeroBot-Plugin/commit/e49781f232a467cc6c78e0706a19c482ed979bd9) 的两个父提交分别为 `a0d2d15f` 和 `28bbf28d`，完整文件树与审查版本一致。GitHub 未返回 CI 检查项。[合并前复验](self-test.md#2026-12-29-群主动接话合并前复验)在独立环境完成，日常程序和配置未变。
+
+## 2026-12-29 群日记上传
+
+[草稿 PR #73](https://github.com/qiye-yuri/ZeroBot-Plugin/pull/73) 从 `codex/group-diary-upload` 提交至 `master`，基线为 `deceec64`。[实现提交 `b79819d5`](https://github.com/qiye-yuri/ZeroBot-Plugin/commit/b79819d5417682f8efa39465ec3922c5a48a650a) 包含 7 份代码和测试、8 份文档，远端回读的完整文件树与核对版本一致。本条交付记录单独补交。
+
+[写群日记](ai-center.md#写群日记)使用当前群的人物设定和群总结模型。核对时修复了读取失败仍使用消息、混入其他群或超量记录、无权限命令触发普通聊天和凭据过滤遗漏。421 项 Go 测试、33 项离线界面检查及 26 项主动接话回放通过，另行核对了日记、群聊总结和 Agent 的测试批次隔离，详见[自测记录](self-test.md#2026-12-29-群日记隔离复验)。创建草稿时 GitHub 未返回 CI 检查项。本批未合入、未部署到日常环境，未请求真实模型或发送真实 QQ 消息。
