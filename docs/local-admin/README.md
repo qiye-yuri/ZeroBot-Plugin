@@ -161,7 +161,7 @@ R14文档导航整理已完成，上传及合并状态见[交付记录](github-d
 | 配置模型和各入口参数 | [命名模型](named-models.md)、[模型独立参数](r5-model-parameters.md)、[GPT与群总结入口](r6-model-routes.md) |
 | 检查字段和手动测试已保存配置 | [字段检查](ai-config-check.md)、[模型诊断](model-probe.md)、[搜索密钥诊断](search-probe.md) |
 | 设置联网搜索和会话角色 | [联网搜索](web-search.md) |
-| 设置会话人物、主动接话或引用回复 | [会话人物](conversation-persona.md)、[AI中心与群互动](ai-center.md)、[GPT引用](gpt-quoted-message.md) |
+| 设置会话人物、主动接话或引用回复 | [会话人物](conversation-persona.md)、[AI中心与群互动](ai-center.md)、[主动接话与续聊](ai-center.md#按间隔主动接话与相关续聊)、[GPT引用](gpt-quoted-message.md) |
 | 使用图片理解和语音 | [Agent识图](agent-vision.md)、[识图配置](deepseek-vision.md)、[群语音](qq-ai-voice.md) |
 
 ### 会话记忆与任务

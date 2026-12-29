@@ -31,6 +31,7 @@ func main() {
 }
 func run() bool {
 	binary := flag.String("binary-name", "zerobot-ai-proactive.exe", "binary under .local/bin")
+	resourceRoot := flag.String("resource-root", "", "Optional checkout containing only the required static test resources")
 	flag.Parse()
 	if filepath.Base(*binary) != *binary {
 		panic("invalid binary")
@@ -43,13 +44,20 @@ func run() bool {
 	must(err)
 	fmt.Println("ARTIFACTS=" + out)
 	var answers, judgments atomic.Int64
-	var slowNext, modelBusy atomic.Bool
+	var slowNext, modelBusy, mixedScopes, sawDailyFollowup atomic.Bool
 	model := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var body map[string]any
 		must(json.NewDecoder(r.Body).Decode(&body))
 		raw, _ := json.Marshal(body)
+		request := string(raw)
+		daily := strings.Contains(request, "大家有什么解谜游戏推荐")
+		testA := strings.Contains(request, "TEST_ONLY_A")
+		testB := strings.Contains(request, "TEST_ONLY_B")
+		if (daily && (testA || testB)) || (testA && testB) {
+			mixedScopes.Store(true)
+		}
 		content := "AUTO_REPLY"
-		if strings.Contains(string(raw), "recent_bot_conversation") {
+		if strings.Contains(request, "recent_bot_conversation") {
 			judgments.Add(1)
 			content = `{"related":false}`
 			var prompt string
@@ -61,7 +69,10 @@ func run() bool {
 				Message string `json:"new_group_message"`
 			}
 			_ = json.Unmarshal([]byte(prompt[strings.LastIndex(prompt, "\n")+1:]), &data)
-			if strings.Contains(data.Message, "FOLLOWUP") {
+			if data.Message == "FOLLOWUP" && daily && !testA && !testB {
+				sawDailyFollowup.Store(true)
+			}
+			if strings.Contains(data.Message, "FOLLOWUP") || (data.Message == "大家有什么解谜游戏推荐" && strings.Contains(prompt, "征求意见")) {
 				content = `{"related":true}`
 			}
 		} else {
@@ -76,7 +87,10 @@ func run() bool {
 		_ = json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]any{"role": "assistant", "content": content}}}})
 	}))
 	defer model.Close()
-	h, err := qa.NewWithIdentity(root, filepath.Join(root, ".local/bin", *binary), out, 87654321)
+	if *resourceRoot == "" {
+		*resourceRoot = root
+	}
+	h, err := qa.NewWithIdentity(*resourceRoot, filepath.Join(root, ".local/bin", *binary), out, 87654321)
 	must(err)
 	defer h.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
@@ -89,9 +103,15 @@ func run() bool {
 	must(err)
 	get := func(path string) map[string]any { v, e := api.Checked("GET", path, nil); must(e); return v }
 	post := func(path string, body any) map[string]any { v, e := api.Checked("POST", path, body); must(e); return v }
-	for _, v := range get("/api/plugins")["plugins"].([]any) {
+	var helpMatches bool
+	plugins := get("/api/plugins")["plugins"].([]any)
+	for _, v := range plugins {
 		p := v.(map[string]any)
 		if p["name"] == "aichat" {
+			brief, _ := p["brief"].(string)
+			usage, _ := p["usage"].(string)
+			helpMatches = strings.Contains(brief, "主动接话") && strings.Contains(usage, "开启AI主动接话") &&
+				strings.Contains(usage, "模型判断是否接话") && strings.Contains(usage, "只@其他成员时跳过")
 			post("/api/plugin-switch", map[string]any{"name": "aichat", "groupId": "0", "mode": "enabled", "revision": p["state"].(map[string]any)["revision"]})
 		}
 	}
@@ -121,15 +141,53 @@ func run() bool {
 		}
 		return reply
 	}
+	check("registered-help-matches-proactive-behavior", helpMatches && answers.Load() == 0 && judgments.Load() == 0)
+	const member = int64(23456789)
+	var listed bool
+	for page := 1; page <= (len(plugins)+19)/20; page++ {
+		text, _, err := h.Send(member, fmt.Sprintf("/服务列表 %d", page))
+		must(err)
+		if strings.Contains(text, "插件：aichat\n") {
+			listed = strings.Contains(text, "开启AI主动接话") && strings.Contains(text, "设置AI续聊窗口2") &&
+				strings.Contains(text, "只@其他成员时跳过")
+			break
+		}
+	}
+	check("service-list-shows-proactive-commands", listed)
+	_, _, err = h.Send(member, "/用法 aichat")
+	must(err)
+	var card []struct {
+		Type string
+		Data map[string]string
+	}
+	must(json.Unmarshal(h.LastSentMessage(), &card))
+	check("usage-card-without-model", len(card) == 1 && card[0].Type == "image" &&
+		strings.HasPrefix(card[0].Data["file"], "base64://") && answers.Load() == 0 && judgments.Load() == 0)
 	check("initial-message-starts-clock", send(qa.Owner, "INITIAL_TOPIC", "owner", time.Second) == "")
 	startAnswers := answers.Load()
 	// Wall time is intentional: verifies a real process honors a one-minute
 	// configuration and does not post while the group has no new messages.
 	time.Sleep(61 * time.Second)
 	check("idle-group-no-unsolicited-post", answers.Load() == startAnswers)
-	check("due-new-message-replies", send(qa.Owner, "DUE_TOPIC", "owner", 4*time.Second) == "AUTO_REPLY")
+	beforeJudge := judgments.Load()
+	check("other-member-mention-skipped", send(qa.Owner, "你几点到", "owner", time.Second,
+		map[string]any{"type": "at", "data": map[string]string{"qq": "23456789"}},
+		map[string]any{"type": "text", "data": map[string]string{"text": "你几点到"}}) == "" && judgments.Load() == beforeJudge)
+	check("single-test-does-not-reserve-due-attempt", send(qa.Owner, "/测试消息 proactive-a TEST_ONLY_A FOLLOWUP", "owner", time.Second) == "" &&
+		judgments.Load() == beforeJudge && answers.Load() == startAnswers)
+	check("due-casual-message-declined", send(qa.Owner, "我到车站了", "owner", time.Second) == "" && judgments.Load() == beforeJudge+1 && answers.Load() == startAnswers)
+	check("declined-message-restarts-interval", send(qa.Owner, "大家有什么解谜游戏推荐", "owner", time.Second) == "" && judgments.Load() == beforeJudge+1)
+	time.Sleep(61 * time.Second)
+	check("due-open-question-judged-before-answer", send(qa.Owner, "大家有什么解谜游戏推荐", "owner", 4*time.Second) == "AUTO_REPLY" && judgments.Load() == beforeJudge+2)
 	time.Sleep(100 * time.Millisecond)
+	check("test-session-start", strings.Contains(send(qa.Owner, "/测试会话 开始 proactive-b", "owner", 4*time.Second), "已开启"))
+	check("test-session-does-not-join-daily-topic", send(23456789, "TEST_ONLY_B FOLLOWUP", "member", time.Second) == "" &&
+		judgments.Load() == beforeJudge+2 && answers.Load() == startAnswers+1)
+	check("explicit-test-still-replies", send(qa.Owner, "本机测试 TEST_ONLY_B", "owner", 4*time.Second) == "AUTO_REPLY" &&
+		judgments.Load() == beforeJudge+2 && answers.Load() == startAnswers+2)
+	check("test-session-end", strings.Contains(send(qa.Owner, "/测试会话 结束", "owner", 4*time.Second), "已结束"))
 	check("related-followup-without-mention", send(23456789, "FOLLOWUP", "member", 4*time.Second) == "AUTO_REPLY")
+	check("daily-context-preserved-after-tests", sawDailyFollowup.Load() && !mixedScopes.Load())
 	time.Sleep(100 * time.Millisecond)
 	check("unrelated-keeps-quiet", send(23456789, "UNRELATED", "member", time.Second) == "")
 	before := answers.Load()
