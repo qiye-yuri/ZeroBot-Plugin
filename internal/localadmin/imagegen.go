@@ -52,3 +52,28 @@ func (s *Server) imageSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	jsonReply(w, 200, out)
 }
+
+// Credit balances are explicit confirmations, never inferred from a calendar reset.
+func (s *Server) imageCreditSettings(w http.ResponseWriter, r *http.Request) {
+	if s.cfg.ImageCredit == nil {
+		apiError(w, 409, "额度模式不可用")
+		return
+	}
+	var next *core.CreditUpdate
+	if r.Method == http.MethodPost {
+		next = &core.CreditUpdate{}
+		if !readJSONLimit(w, r, next, 4096) {
+			return
+		}
+		if !validRevision(next.Revision) || !next.Confirm {
+			apiError(w, 400, "请重新读取额度并确认余额与费用基准")
+			return
+		}
+	}
+	view, e := s.cfg.ImageCredit(next)
+	if e != nil {
+		apiError(w, 409, e.Error())
+		return
+	}
+	jsonReply(w, 200, view)
+}

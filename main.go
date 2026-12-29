@@ -293,7 +293,7 @@ func main() {
 		if identityErr != nil {
 			logrus.Warnln("[admin] 观察报告进程信息不可读取，保留无关联报告")
 		}
-		admin, err := localadmin.Start(localadmin.Config{Addr: adminAddr, DataDir: adminDataDir, Plugins: plugins, PluginControl: pluginControl, Connections: connections, AI: localadmin.NewUnifiedAIStore(controls, aicenter.Settings, aicenter.Commands), Resources: resourcecheck.New("data"), UpdateWatch: updatewatchcore.RuntimeAdmin, ImageGen: imagegen.RuntimeAdmin, Logs: logs, Backups: backups, ModelRequests: modelstats.Default.Read, ReplyTasks: replystats.Default.Read, ProcessIdentity: identity, Overview: localadmin.RuntimeOverview(time.Now(), len(config.W)+len(config.S), len(plugins))})
+		admin, err := localadmin.Start(localadmin.Config{Addr: adminAddr, DataDir: adminDataDir, Plugins: plugins, PluginControl: pluginControl, Connections: connections, AI: localadmin.NewUnifiedAIStore(controls, aicenter.Settings, aicenter.Commands), Resources: resourcecheck.New("data"), UpdateWatch: updatewatchcore.RuntimeAdmin, ImageGen: imagegen.RuntimeAdmin, ImageCredit: imagegen.RuntimeCreditAdmin, Logs: logs, Backups: backups, ModelRequests: modelstats.Default.Read, ReplyTasks: replystats.Default.Read, ProcessIdentity: identity, Overview: localadmin.RuntimeOverview(time.Now(), len(config.W)+len(config.S), len(plugins))})
 		if err != nil {
 			logrus.Fatalln("[admin] 本地后台启动失败:", err)
 		}

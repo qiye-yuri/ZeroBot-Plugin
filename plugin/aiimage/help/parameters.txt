@@ -3,6 +3,7 @@ AI画图帮助 · 参数速查
 每项都是可选的，不写就沿用后台值。
 --size=4k → 尺寸size
 --quality=high → 质量quality
+--complexity=medium → 规划复杂度（仅 2.6，可填 low、medium、high）
 --background=transparent → 背景background
 --format=png → 格式output_format
 --compression=80 → 压缩质量output_compression
@@ -16,7 +17,7 @@ AI画图 --size=2k --quality=high --n=2 森林小屋
 
 注意英文符号：正确是--size=4k，不是—size=4k、--size 4k、size=4k或--size＝4k。参数值通常用小写；size的2K/4K也可识别。
 
-接口、模型、密钥不能写成--model/--key等普通画图参数。月预算、代理、等待上限和安全标识只在后台设置。设置方式发送：AI画图帮助 配置
+接口、模型、密钥不能写成--model/--key等普通画图参数。月预算、实际额度、代理、等待上限和安全标识只在后台设置。设置方式发送：AI画图帮助 配置
 
 值的详细解释发送：AI画图帮助 尺寸 / 质量 / 输出 / 流式（斜线是说明，请每次只选一个主题）。
 

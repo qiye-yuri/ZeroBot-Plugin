@@ -28,3 +28,22 @@ func TestImageHelpRoutesBeforeGeneration(t *testing.T) {
 		}
 	}
 }
+
+func TestCloudHelpExplainsComplexityAndCredit(t *testing.T) {
+	for topic, words := range map[string][]string{
+		"参数": {"--complexity=medium"},
+		"质量": {"2.6", "--complexity=low", "--quality=high"},
+		"预算": {"自然月", "到期", "跨月不重置", "保留预留"},
+		"配置": {"实际账户额度", "gpt-image-2.6-sunburst"},
+	} {
+		pages, ok := imageHelp("帮助 " + topic)
+		if !ok || len(pages) != 1 {
+			t.Fatal(topic)
+		}
+		for _, word := range words {
+			if !strings.Contains(pages[0], word) {
+				t.Fatal(topic, word)
+			}
+		}
+	}
+}

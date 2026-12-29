@@ -51,7 +51,7 @@ func (sdb *storage) setProtocol(mode string) error {
 		var old protocolConfig
 		_ = sdb.db.Find("protocol", &old, "WHERE id = 1")
 		if old.Mode != mode {
-			if _, err := sdb.db.Exec("UPDATE render_settings SET customCost = ? WHERE id = 1", ""); err != nil {
+			if err := sdb.resetServiceOptionsLocked(mode != "openai"); err != nil {
 				return err
 			}
 		}

@@ -63,6 +63,7 @@ type Config struct {
 	Resources       *resourcecheck.Manager
 	UpdateWatch     core.Admin
 	ImageGen        imagegen.Admin
+	ImageCredit     imagegen.CreditAdmin
 	Logs            *LogStore
 	Backups         *BackupStore
 	ModelRequests   func() modelstats.Snapshot
@@ -170,6 +171,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/ai-image-costs", s.authorize(s.imageCostSettings, false))
 	mux.HandleFunc("POST /api/ai-image-costs", s.authorize(s.imageCostSettings, true))
 	mux.HandleFunc("POST /api/ai-image-costs/query", s.authorize(s.imageCostQuery, true))
+	mux.HandleFunc("GET /api/ai-image-credit", s.authorize(s.imageCreditSettings, false))
+	mux.HandleFunc("POST /api/ai-image-credit", s.authorize(s.imageCreditSettings, true))
 	mux.HandleFunc("GET /api/ai-image", s.authorize(s.imageSettings, false))
 	mux.HandleFunc("POST /api/ai-image", s.authorize(s.imageSettings, true))
 	mux.HandleFunc("GET /api/ai-search", s.authorize(s.aiSearch, false))

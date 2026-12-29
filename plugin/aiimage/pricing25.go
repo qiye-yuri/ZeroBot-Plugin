@@ -5,7 +5,7 @@ import (
 	"math"
 )
 
-// OpenAI's GPT Image 2/2.5 calculator, verified 2026-10-29.
+// Local reservation estimates, separate from usage-based settlement.
 func imageOutputTokens(family, quality, size string) (int64, error) {
 	grids := map[string]int64{"low": 16, "medium": 24, "high": 48, "xhigh": 64, "max": 96, "auto": 96}
 	if family == "gpt-image-2" {
@@ -36,7 +36,17 @@ func imageOutputTokens(family, quality, size string) (int64, error) {
 	if ratioGrid-floor == 0.5 {
 		shortGrid = int64(floor) + int64(floor)%2
 	}
-	return (grid*shortGrid*(2000000+width*height) + 3999999) / 4000000, nil
+	tokens := (grid*shortGrid*(2000000+width*height) + 3999999) / 4000000
+	if family == "gpt-image-2.6" {
+		// Reserve whole tokens. In particular, 196 x 4.2 rounds up to 824 for 1024x1024 low.
+		switch quality {
+		case "low":
+			tokens = (tokens*42 + 9) / 10
+		case "medium":
+			tokens = (tokens*33 + 9) / 10
+		}
+	}
+	return tokens, nil
 }
 func image25OutputTokens(quality, size string) (int64, error) {
 	return imageOutputTokens("gpt-image-2.5", quality, size)

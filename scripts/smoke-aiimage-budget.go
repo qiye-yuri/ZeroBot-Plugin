@@ -55,6 +55,15 @@ func run() error {
 			http.Error(w, "bad request", 400)
 			return
 		}
+		if v["prompt"] == "credit" {
+			if v["model"] != "gpt-image-2.6-sunburst" || v["complexity"] != "low" {
+				http.Error(w, "incorrect model or complexity", 400)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			fmt.Fprint(w, `{"data":[{"b64_json":"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aOioAAAAASUVORK5CYII="}],"usage":{"input_tokens":1,"input_tokens_details":{"text_tokens":1,"image_tokens":0},"output_tokens":2,"total_tokens":3}}`)
+			return
+		}
 		if v["prompt"] == "failure" {
 			http.Error(w, "synthetic error", 429)
 			return
@@ -183,6 +192,76 @@ func run() error {
 	if _, err = c.Auth(h.AdminDir); err != nil {
 		return err
 	}
+	// Confirm a separate credit balance only after exhausting the monthly limit.
+	settings, err := c.Checked("GET", "/api/ai-image", nil)
+	if err != nil {
+		return err
+	}
+	if _, err = c.Checked("POST", "/api/ai-image", map[string]any{
+		"revision": settings["revision"], "mode": "openai", "url": server.URL, "model": "gpt-image-2.6-sunburst",
+		"customCostUSD": "0.1", "key": map[string]any{"action": "keep"},
+	}); err != nil {
+		return err
+	}
+	before, err := c.Checked("GET", "/api/ai-image-credit", nil)
+	if err != nil {
+		return err
+	}
+	if before["enabled"] != false {
+		return fmt.Errorf("credit enabled without confirmation")
+	}
+	now := time.Now().UTC()
+	confirmation := map[string]any{
+		"revision": before["revision"], "confirm": true, "balanceUSD": "0.1",
+		"expiresAt":        now.Add(24 * time.Hour).Format(time.RFC3339),
+		"providerStartUTC": now.Format("2006-01-02"), "providerBaselineUSD": "1.25",
+	}
+	confirmed, err := c.Checked("POST", "/api/ai-image-credit", confirmation)
+	if err != nil {
+		return err
+	}
+	if confirmed["remainingUSD"] != "0.100000" {
+		return fmt.Errorf("unexpected starting credit")
+	}
+	if err = send("AI画图 --size=1536x1024 --complexity=low credit", "正在生成"); err != nil {
+		return err
+	}
+	reply, err = h.AwaitReply(ctx)
+	if err != nil {
+		return err
+	}
+	if !strings.Contains(reply, "保留预算预留 $0.100000") || !strings.Contains(reply, "图片生成完成") {
+		return fmt.Errorf("custom endpoint usage trusted or missing image")
+	}
+	confirmation["revision"] = confirmed["revision"]
+	if code, _, _, e := c.Request("POST", "/api/ai-image-credit", confirmation); e != nil || code != 409 {
+		return fmt.Errorf("old credit form returned %d: %v", code, e)
+	}
+	spent, err := c.Checked("GET", "/api/ai-image-credit", nil)
+	if err != nil {
+		return err
+	}
+	if spent["remainingUSD"] != "0.000000" || spent["occupiedUSD"] != "0.100000" || spent["epoch"] != confirmed["epoch"] {
+		return fmt.Errorf("credit ledger mismatch")
+	}
+	if err = send("AI画图 credit exhausted", "额度不足"); err != nil {
+		return err
+	}
+	bot.Stop()
+	bot, err = h.Start(ctx, "aiimage-credit-restart")
+	if err != nil {
+		return err
+	}
+	defer bot.Stop()
+	if _, err = c.Auth(h.AdminDir); err != nil {
+		return err
+	}
+	if err = send("AI画图 after credit restart", "额度不足"); err != nil {
+		return err
+	}
+	if calls.Load() != 3 {
+		return fmt.Errorf("unexpected total image requests %d", calls.Load())
+	}
 	if err = send("清除AI画图密钥", "已清除"); err != nil {
 		return err
 	}
@@ -196,7 +275,7 @@ func run() error {
 	if afterClear["keyConfigured"] != false || afterClear["revision"] == saved["revision"] {
 		return fmt.Errorf("chat changes not visible to admin")
 	}
-	result := map[string]any{"passed": true, "isolated": true, "realQQMessagesSent": false, "realModelCalls": 0, "syntheticImageCalls": calls.Load(), "imagePayloadVerified": true, "errorReplyVerified": true, "budgetStopVerified": true, "restartPreservesBudget": true, "qualityAndDimensionsVerified": true}
+	result := map[string]any{"passed": true, "isolated": true, "realQQMessagesSent": false, "realModelCalls": 0, "syntheticImageCalls": calls.Load(), "imagePayloadVerified": true, "errorReplyVerified": true, "budgetStopVerified": true, "restartPreservesBudget": true, "qualityAndDimensionsVerified": true, "creditPersistsAfterRestart": true, "staleConfirmationBlocked": true, "complexityVerified": true}
 	b, _ := json.MarshalIndent(result, "", "  ")
 	if err = os.WriteFile(filepath.Join(parent, "integration-result.json"), b, 0600); err != nil {
 		return err
