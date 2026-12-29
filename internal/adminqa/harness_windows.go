@@ -50,7 +50,7 @@ type Harness struct {
 	current                                     *peer
 	messageID                                   int
 	mockQQ                                      int64
-	groupHistory                                string
+	groupHistoryRows                            map[int64]json.RawMessage
 }
 
 func WriteJSON(path string, value any) error {
@@ -200,6 +200,7 @@ func NewWithIdentity(root, binary, destination string, mockQQ int64) (*Harness, 
 			uploadHold := h.fileUploadHold
 			voiceModels := h.voiceModels
 			fixture := append(json.RawMessage(nil), h.messageFixtures[request.Params.MessageID]...)
+			history := h.groupHistoryRows[request.Params.GroupID]
 			if request.Action == "set_friend_add_request" || request.Action == "set_group_add_request" {
 				h.requestCalls = append(h.requestCalls, RequestCall{request.Action, request.Params.Flag, request.Params.SubType, request.Params.Approve})
 			}
@@ -217,7 +218,10 @@ func NewWithIdentity(root, binary, destination string, mockQQ int64) (*Harness, 
 				data = map[string]any{"group_id": request.Params.GroupID, "group_name": "合成验收群", "member_count": 2}
 			}
 			if request.Action == "get_group_msg_history" {
-				data = map[string]any{"messages": []any{map[string]any{"raw_message": h.groupHistory, "sender": map[string]any{"nickname": "合成发言者"}}}}
+				if history == nil {
+					history = json.RawMessage("[]")
+				}
+				data = map[string]any{"messages": history}
 			}
 			if request.Action == "get_ai_characters" {
 				data = voiceModels
@@ -595,10 +599,33 @@ func (h *Harness) SendWithContext(ctx context.Context, uid int64, text string, s
 	}
 }
 
+// SetGroupHistoryRows snapshots one group's synthetic OneBot history.
+// Passing no rows clears that group. A failed encoding leaves the previous rows intact.
+func (h *Harness) SetGroupHistoryRows(group int64, rows []map[string]any) error {
+	if rows == nil {
+		rows = []map[string]any{}
+	}
+	raw, err := json.Marshal(rows)
+	if err != nil {
+		return err
+	}
+	h.sentMu.Lock()
+	defer h.sentMu.Unlock()
+	if h.groupHistoryRows == nil {
+		h.groupHistoryRows = make(map[int64]json.RawMessage)
+	}
+	h.groupHistoryRows[group] = raw
+	return nil
+}
+
 // SendGroupWithContext exercises group summaries using only supplied synthetic
 // history. Ignore the command's preliminary acknowledgement and wait for output.
 func (h *Harness) SendGroupWithContext(ctx context.Context, uid, gid int64, text, history string) (string, error) {
-	h.groupHistory = history
+	if err := h.SetGroupHistoryRows(gid, []map[string]any{{
+		"raw_message": history, "sender": map[string]string{"nickname": "合成发言者"},
+	}}); err != nil {
+		return "", err
+	}
 	return h.SendGroupAs(ctx, uid, gid, text, "owner")
 }
 

@@ -75,3 +75,33 @@ func TestFixtureAuthenticationRejectsUnconfirmedSessions(t *testing.T) {
 		}
 	}
 }
+
+func TestGroupHistoryRowsAreSnapshotsByGroup(t *testing.T) {
+	var h Harness
+	row := map[string]any{"time": int64(123), "raw_message": "第一组"}
+	if err := h.SetGroupHistoryRows(201, []map[string]any{row}); err != nil {
+		t.Fatal(err)
+	}
+	row["raw_message"] = "第二组"
+	if err := h.SetGroupHistoryRows(202, []map[string]any{row}); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.SetGroupHistoryRows(201, []map[string]any{{"bad": make(chan int)}}); err == nil {
+		t.Fatal("invalid history was accepted")
+	}
+	for group, want := range map[int64]string{201: "第一组", 202: "第二组"} {
+		var rows []struct {
+			Time int64
+			Text string `json:"raw_message"`
+		}
+		if err := json.Unmarshal(h.groupHistoryRows[group], &rows); err != nil || len(rows) != 1 || rows[0].Time != 123 || rows[0].Text != want {
+			t.Fatalf("group %d did not retain its original row: %+v, %v", group, rows, err)
+		}
+	}
+	if err := h.SetGroupHistoryRows(201, nil); err != nil {
+		t.Fatal(err)
+	}
+	if string(h.groupHistoryRows[201]) != "[]" || !strings.Contains(string(h.groupHistoryRows[202]), "第二组") {
+		t.Fatal("clearing history should only affect the requested group")
+	}
+}
