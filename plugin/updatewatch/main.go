@@ -109,7 +109,7 @@ func judge(role string) core.Judge {
 			protocol.System(core.Rules)
 			prompt := string(data)
 			if attempt > 0 {
-				prompt += "\n\n输出格式纠正：上次结果未通过格式或逐字证据检查。每个finding必须有indices、summary、impact、evidence四个字段；evidence不可省略，必须逐字复制上面text中的连续原文，至少12个字符。没有证据支持就返回空findings数组。仅输出合法JSON。"
+				prompt += "\n\n校验错误：" + formatError.Error() + "\n输出格式纠正：上次结果未通过格式或逐字证据检查。每个finding必须有indices、summary、impact、evidence四个字段；evidence不可省略，必须逐字复制上面text中的连续原文，至少12个字符。没有证据支持就返回空findings数组。仅输出合法JSON。"
 			}
 			reply, err := modelrequest.Request(api, protocol.User(model.NewContentText(prompt)))
 			if err != nil {
@@ -162,13 +162,9 @@ func run(force bool) error {
 	if err = core.Deliver(&s, statePath, send); err != nil {
 		return err
 	}
-	if !force && !core.Due(c, s.LastCheck, time.Now()) {
+	if !core.BeginAttempt(c, &s, time.Now(), force) {
 		return nil
 	}
-	if !force && !s.LastAttempt.IsZero() && time.Since(s.LastAttempt) < 30*time.Minute {
-		return nil
-	}
-	s.LastAttempt = time.Now()
 	if err = core.Save(statePath, &s); err != nil {
 		return err
 	}
@@ -176,6 +172,13 @@ func run(force bool) error {
 	defer cancel()
 	log.Info("[updatewatch] 检查官方开发来源")
 	result, failures := core.NewFetcher().Collect(ctx, c)
+	for source, reason := range failures {
+		// Announcement keys are configured URLs. Keep their query strings out of logs.
+		if strings.Contains(source, "://") {
+			source = "FTB官网公告"
+		}
+		log.Warnf("[updatewatch] 来源%s：%s", source, reason)
+	}
 	if err = core.Check(ctx, &s, statePath, result, failures, judge(c.ModelRole)); err != nil {
 		return err
 	}
