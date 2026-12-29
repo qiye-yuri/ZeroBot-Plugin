@@ -2,6 +2,12 @@
 
 2026-12-29 在独立目录完成自动化复验。本次只补测试，机器人行为、配置和权限均未变。保存与召回规则见[分层记忆与滚动摘要](layered-memory.md)。
 
+## 合并与复验
+
+[PR #75](https://github.com/qiye-yuri/ZeroBot-Plugin/pull/75) 于 2026-12-29 合入 `master`。[合并提交 `a863e368`](https://github.com/qiye-yuri/ZeroBot-Plugin/commit/a863e3680260a82223e942195d72b3f6fe7a68f4) 的父提交依次为 `af182558` 和 `1a40164a`，完整文件树与送审版本一致。
+
+合入前从送审提交重新生成隔离副本，复跑下文所列的 272 项顶层测试、三个模块的静态检查、两条重点用例、七种模拟错误及三轮跨批次检查，结果均符合预期。GitHub 未返回 CI 检查项。改动仅涉及测试和说明，日常服务未变。
+
 ## 回归用例
 
 - `TestLayeredPersonalRevisionIsolationAndSharedKnowledge` 用两条独立消息把红茶改成绿茶。更正沿用原编号，版本升至 2，来源指向更正消息。缺少版本或沿用旧版本的写入会被拒绝。Agent 只读到绿茶，管理接口仍能查到第 1 版及其原始来源。
