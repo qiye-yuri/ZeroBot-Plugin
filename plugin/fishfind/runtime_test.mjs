@@ -187,10 +187,14 @@ test('concurrent callers serialize and queue recovers after failure', async () =
   } finally { globalThis.fetch = previous; }
 });
 
+// The test deadline includes starting Node on Windows. The CLI still times out its proxy check after 3 s.
+const childTimeoutMs = 30_000;
+
 test('environment check fails for missing browser and bad proxy; CLI errors exit nonzero', () => {
   const cli = fileURLToPath(new URL('./runtime/bin/fish.mjs', import.meta.url));
   for (const args of [['--check', '--browser', 'Z:/missing.exe'], ['--check', '--engines', 'saucenao', '--proxy', 'http://127.0.0.1:1']]) {
-    const result = spawnSync(process.execPath, [cli, ...args], { encoding: 'utf8', windowsHide: true, timeout: 10000 });
+    const result = spawnSync(process.execPath, [cli, ...args], { encoding: 'utf8', windowsHide: true, timeout: childTimeoutMs });
+    assert.ifError(result.error);
     assert.equal(result.status, 1);
     assert.match(result.stderr, /查询失败/);
   }
@@ -198,7 +202,8 @@ test('environment check fails for missing browser and bad proxy; CLI errors exit
 
 test('worker rejects arbitrary local paths without uploading', () => {
   const worker = fileURLToPath(new URL('./runtime/worker.mjs', import.meta.url));
-  const result = spawnSync(process.execPath, [worker], { input: JSON.stringify({ source: fileURLToPath(new URL('./runtime/LICENSE', import.meta.url)), config: cfg }), encoding: 'utf8', windowsHide: true, timeout: 10000 });
+  const result = spawnSync(process.execPath, [worker], { input: JSON.stringify({ source: fileURLToPath(new URL('./runtime/LICENSE', import.meta.url)), config: cfg }), encoding: 'utf8', windowsHide: true, timeout: childTimeoutMs });
+  assert.ifError(result.error);
   assert.equal(result.status, 1);
   assert.match(JSON.parse(result.stdout).error, /不能指定本机文件/);
 });
