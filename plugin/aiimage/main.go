@@ -20,9 +20,10 @@ import (
 func init() {
 	sdb := &storage{}
 	en := control.AutoRegister(&ctrl.Options[*zero.Ctx]{
-		DisableOnDefault: false,
-		Extra:            control.ExtraFromString("aiimage"), Brief: "AI画图",
-		Help:              "- 设置AI画图接口类型 openai或siliconflow\n- 设置AI画图密钥xxx\n- 清除AI画图密钥\n- 设置AI画图接口地址 完整生成接口URL\n- 设置AI画图模型名 模型ID\n- 查看AI画图配置\n- AI画图 [--size=4k] [--quality=max] [--n=2] 描述\n- AI画图帮助（参数/尺寸/质量/输出/流式/配置/预算）\n- AI画图帮助 参考图 / 动图 / 示例 / 全部",
+		DisableOnDefault:  false,
+		Extra:             control.ExtraFromString("aiimage"),
+		Brief:             "AI画图与本地画图",
+		Help:              imagePluginHelp,
 		PrivateDataFolder: "aiimage",
 	})
 	core.RuntimeAdmin = func(next *core.Update, backup core.Backup) (core.Snapshot, error) {
@@ -90,6 +91,12 @@ func init() {
 	en.OnFullMatch("查看AI画图配置", getdb, zero.OnlyPrivate, zero.SuperUserPermission).SetBlock(true).
 		Handle(func(ctx *zero.Ctx) { ctx.SendChain(message.Text(sdb.PrintConfig())) })
 	en.OnMessage(func(ctx *zero.Ctx) bool {
+		run, _ := ctx.State[chat.StateKeyTestRun].(string)
+		if arg, local := localImageCommand(ctx.Event.Message.ExtractPlainText(), run, zero.SuperUserPermission(ctx)); local {
+			ctx.State["args"] = arg
+			ctx.State["aiimage_local"] = true
+			return true
+		}
 		arg, ok := imageCommand(ctx.Event.Message)
 		if ok {
 			ctx.State["args"] = arg
@@ -98,7 +105,21 @@ func init() {
 	}).SetBlock(true).
 		Handle(func(ctx *zero.Ctx) {
 			prompt := strings.TrimSpace(ctx.State["args"].(string))
-			if pages, ok := imageHelp(prompt); ok {
+			local := ctx.State["aiimage_local"] == true
+			var sd sdOptions
+			var referenceCount int
+			if local {
+				if answer, ok := localSD.query(prompt); ok {
+					ctx.SendChain(message.Text(answer))
+					return
+				}
+				var err error
+				sd, err = parseSDOptions(prompt)
+				if err != nil {
+					ctx.SendChain(message.Text("本地画图未开始：", err))
+					return
+				}
+			} else if pages, ok := imageHelp(prompt); ok {
 				if len(pages) == 1 {
 					ctx.SendChain(message.Text(pages[0]))
 					return
@@ -112,17 +133,20 @@ func init() {
 				}
 				return
 			}
-			if !getdb(ctx) {
-				return
-			}
-			if prompt == "" {
-				ctx.SendChain(message.Text("请输入图片描述"))
-				return
-			}
-			prompt, referenceCount, selectErr := parseReferenceCount(prompt)
-			if selectErr != nil {
-				ctx.SendChain(message.Text("画图未开始: ", selectErr))
-				return
+			if !local {
+				if !getdb(ctx) {
+					return
+				}
+				if prompt == "" {
+					ctx.SendChain(message.Text("请输入图片描述"))
+					return
+				}
+				var selectErr error
+				prompt, referenceCount, selectErr = parseReferenceCount(prompt)
+				if selectErr != nil {
+					ctx.SendChain(message.Text("画图未开始: ", selectErr))
+					return
+				}
 			}
 			conversation := ctx.Event.GroupID
 			if conversation == 0 {
@@ -153,7 +177,7 @@ func init() {
 			}
 			// Reject GIF references before retrieving a quoted message or downloading an image.
 			// reserve checks the final settings again under the ledger lock.
-			if hasReply || hasImage {
+			if !local && (hasReply || hasImage) {
 				if err := sdb.checkReferenceFormat(prompt); err != nil {
 					ctx.SendChain(message.Text("画图未开始: ", err))
 					return
@@ -181,6 +205,10 @@ func init() {
 				ctx.SendChain(message.Text("画图未开始: ", err))
 				return
 			}
+			if local && len(sources) > 1 {
+				ctx.SendChain(message.Text("本地画图只支持一张底图，请只附上或引用一张图片"))
+				return
+			}
 			sources, err = selectFirstReferences(sources, referenceCount)
 			if err != nil {
 				ctx.SendChain(message.Text("画图未开始: ", err))
@@ -198,6 +226,10 @@ func init() {
 				return
 			}
 			if checkRecall() != nil {
+				return
+			}
+			if local {
+				localSD.run(ctx, sd, references, checkRecall)
 				return
 			}
 			cfg, mode, settings, prompt, reservation, err := sdb.reserve(prompt, time.Now(), references...)

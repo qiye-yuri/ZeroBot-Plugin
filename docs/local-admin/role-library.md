@@ -23,7 +23,7 @@ P095 `wife`统一内置角色、自定义角色及猜角色游戏，P071 `nwife`
 
 自定义每日结果沿用原昵称和日期规则，修改昵称或增删图库后结果可能改变；内置每日结果沿用用户ID和日期规则。自定义上传支持PNG、JPEG、GIF，最大10MiB；失败不会覆盖原图片。角色名不能包含路径、Windows保留名等非法字符，最长80字。更改图片或权限立即生效。
 
-本批删除P011 aiwife、P027 coser、P055 lolicon、P065 nativesetu、P084 setutime，启动注册与用户列表不再展示，旧数据保留。P010本地画图继续暂缓。
+本批删除P011 aiwife、P027 coser、P055 lolicon、P065 nativesetu、P084 setutime，启动注册与用户列表不再展示，旧数据保留。需要按描述生成图片时可使用 P010 [本地画图](aiimage-local.md)。
 
 测试状态见[插件清单](feature-plugin-inventory.md)与[验收记录](feature-test-results.md)。隔离测试不代表真实QQ已经成功显示图片。
 
