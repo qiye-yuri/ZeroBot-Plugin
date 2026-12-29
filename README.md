@@ -428,6 +428,15 @@ print("run[CQ:image,file="+j["img"]+"]")
 
 </details>
 <details>
+  <summary>鱼鱼找鸡 · 查图片来源</summary>
+
+  `import _ "github.com/FloatTech/ZeroBot-Plugin/plugin/fishfind"`
+
+  - 引用图片或随图发送 `/鱼鱼找鸡`。多图可用 `/鱼鱼找鸡 2` 选择第二张，发送 `/鱼鱼找鸡 帮助` 查看用法。
+  - 图片或链接会提交给所选搜图服务。返回的候选账号可能属于转载者，不能据此确认身份。[使用与配置](docs/local-admin/fish-find-chicken.md)
+
+</details>
+<details>
   <summary>aiimage</summary>
 
   `import _ "github.com/FloatTech/ZeroBot-Plugin/plugin/aiimage"`
