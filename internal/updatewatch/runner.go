@@ -44,7 +44,7 @@ func ParseDecision(raw string, changes []Change) ([]Notice, error) {
 	}
 	out := []Notice{}
 	for _, f := range d.Findings {
-		if len(f.Indices) == 0 || len(f.Evidence) == 0 || strings.TrimSpace(f.Summary) == "" || strings.TrimSpace(f.Impact) == "" {
+		if len(f.Indices) == 0 || strings.TrimSpace(f.Summary) == "" || strings.TrimSpace(f.Impact) == "" {
 			return nil, fmt.Errorf("核验项不完整")
 		}
 		if len([]rune(f.Summary+f.Impact)) > 1800 || strings.Contains(f.Summary+f.Impact, "[CQ:") || strings.Contains(f.Summary+f.Impact, "http") {
@@ -65,7 +65,7 @@ func ParseDecision(raw string, changes []Change) ([]Notice, error) {
 				}
 			}
 			if !supported {
-				return nil, fmt.Errorf("原文证据不能核实")
+				return nil, fmt.Errorf("原文证据不能核实：changes[%d]（%s）缺少至少12字符的连续原文；证据必须来自该项current.text，不能来自previous、其他事件或改写文本", i, e.Key)
 			}
 			keys = append(keys, e.Key)
 			meta = append(meta, fmt.Sprintf("%s | %s | %s", e.Date, e.Version, e.Stage))

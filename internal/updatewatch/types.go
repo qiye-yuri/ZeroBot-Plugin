@@ -73,7 +73,14 @@ func (c Config) Validate() error {
 
 func allowedURL(raw string) error {
 	u, err := url.Parse(raw)
-	if err != nil || u.Scheme != "https" || u.User != nil || u.Port() != "" {
+	if err != nil {
+		return fmt.Errorf("仅允许官方HTTPS地址")
+	}
+	return allowedTarget(u)
+}
+
+func allowedTarget(u *url.URL) error {
+	if u.Scheme != "https" || u.User != nil || u.Port() != "" {
 		return fmt.Errorf("仅允许官方HTTPS地址")
 	}
 	switch strings.ToLower(u.Hostname()) {
@@ -99,6 +106,8 @@ type Notice struct {
 	Text string   `json:"text"`
 }
 type State struct {
+	RetryWindow  time.Time         `json:"retryWindow,omitempty"`
+	Attempts     int               `json:"attempts,omitempty"`
 	Seen         map[string]Event  `json:"seen"`
 	Initialized  map[string]bool   `json:"initialized"`
 	Pending      []Notice          `json:"pending"`

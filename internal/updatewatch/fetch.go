@@ -18,34 +18,63 @@ import (
 )
 
 type Fetcher struct {
-	Client   *http.Client
-	CacheDir string
+	Client     *http.Client
+	CacheDir   string
+	Now        func() time.Time
+	githubWait githubCooldown
 }
 
 func NewFetcher() *Fetcher {
-	return &Fetcher{CacheDir: filepath.Join(".local", "updatewatch", "source-cache"), Client: &http.Client{Timeout: 25 * time.Second, CheckRedirect: func(r *http.Request, via []*http.Request) error {
+	f := &Fetcher{CacheDir: filepath.Join(".local", "updatewatch", "source-cache")}
+	f.Client = &http.Client{Timeout: 25 * time.Second, CheckRedirect: func(r *http.Request, via []*http.Request) error {
 		if len(via) > 5 {
 			return fmt.Errorf("重定向过多")
 		}
-		return allowedURL(r.URL.String())
-	}}}
+		return f.checkTarget(r.URL)
+	}}
+	return f
 }
-func (f *Fetcher) get(ctx context.Context, u string) ([]byte, error) {
-	if err := allowedURL(u); err != nil {
-		return nil, err
+
+// Apply the same rules before the first request and every redirect.
+func (f *Fetcher) checkTarget(u *url.URL) error {
+	if err := allowedTarget(u); err != nil {
+		return err
 	}
-	req, err := http.NewRequestWithContext(ctx, "GET", u, nil)
+	if strings.EqualFold(u.Hostname(), "api.github.com") {
+		return f.checkGitHubCooldown()
+	}
+	return nil
+}
+
+func (f *Fetcher) get(ctx context.Context, u string) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 	if err != nil {
+		return nil, fmt.Errorf("来源地址无效")
+	}
+	if err := f.checkTarget(req.URL); err != nil {
 		return nil, err
 	}
 	req.Header.Set("User-Agent", "ZeroBot-UpdateWatch/1.0 (public release monitor)")
 	r, err := f.Client.Do(req)
 	if err != nil {
+		// A rejected redirect returns the previous response and a wrapped policy error.
+		if e, ok := err.(*url.Error); r != nil && ok {
+			return nil, e.Err
+		}
 		return nil, fmt.Errorf("公开网页请求失败")
 	}
 	defer r.Body.Close()
-	if r.StatusCode != 200 {
-		return nil, fmt.Errorf("HTTP %d", r.StatusCode)
+	target := req.URL
+	if r.Request != nil {
+		target = r.Request.URL
+	}
+	if r.StatusCode != http.StatusOK || (strings.EqualFold(target.Hostname(), "www.curseforge.com") && r.Header.Get("Cf-Mitigated") == "challenge") {
+		return nil, f.responseError(r, target)
+	}
+	if strings.EqualFold(target.Hostname(), "api.github.com") && r.Header.Get("X-RateLimit-Remaining") == "0" {
+		if err := f.rememberGitHubLimit(r); err != nil {
+			return nil, err
+		}
 	}
 	b, err := io.ReadAll(io.LimitReader(r.Body, 4<<20+1))
 	if len(b) > 4<<20 {
