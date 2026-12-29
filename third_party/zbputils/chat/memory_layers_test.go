@@ -24,16 +24,43 @@ func TestLayeredPersonalRevisionIsolationAndSharedKnowledge(t *testing.T) {
 	if e != nil || *repeated.Created || repeated.Memory.ID != saved.Memory.ID {
 		t.Fatal(repeated, e)
 	}
-	if _, e = a.SaveLayered(10, "用户改喝绿茶", seq, spec, false); !errors.Is(e, ErrMemoryConflict) {
+	correction, e := a.history.appendWithSequence(10, "event", historyEvent(10, "更正，我现在喝绿茶"))
+	if e != nil {
+		t.Fatal(e)
+	}
+	if _, e = a.SaveLayered(10, "用户改喝绿茶", correction, spec, false); !errors.Is(e, ErrMemoryConflict) {
 		t.Fatal("missing revision accepted", e)
 	}
 	spec.Revision = 1
-	updated, e := a.SaveLayered(10, "用户改喝绿茶", seq, spec, false)
-	if e != nil || updated.Memory.Revision != "2" {
+	updated, e := a.SaveLayered(10, "用户改喝绿茶", correction, spec, false)
+	if e != nil || updated.Memory == nil || updated.Memory.ID != saved.Memory.ID || updated.Memory.Revision != "2" {
 		t.Fatal(updated, e)
 	}
 	if _, e = a.SaveLayered(10, "stale", seq, spec, false); !errors.Is(e, ErrMemoryConflict) {
 		t.Fatal("stale revision", e)
+	}
+	current, e := a.LoadChecked(10)
+	if e != nil || len(current) != 1 || !strings.Contains(current[0], "用户改喝绿茶") || strings.Contains(current[0], "红茶") {
+		t.Fatal("corrected preference missing or superseded preference still active", current, e)
+	}
+	teaID, e := strconv.ParseInt(saved.Memory.ID, 10, 64)
+	if e != nil {
+		t.Fatal(e)
+	}
+	ctx := context.Background()
+	active, e := a.ReadEnabled(ctx, 10, teaID, 2)
+	if e != nil || len(active.Memories) != 1 || active.Memories[0].Text != "用户改喝绿茶" ||
+		active.Memories[0].SourceSeq != strconv.FormatInt(correction, 10) {
+		t.Fatal("current revision must cite the correction", active, e)
+	}
+	old, e := a.ReadEnabled(ctx, 10, teaID, 1)
+	if e != nil || len(old.Memories) != 0 {
+		t.Fatal("superseded preference still readable by the agent", old, e)
+	}
+	archived, e := a.ViewRevision(ctx, 10, teaID, 1)
+	if e != nil || len(archived.Items) != 1 || archived.Items[0].Text != "用户喜欢红茶" ||
+		archived.Items[0].SourceSeq != strconv.FormatInt(seq, 10) {
+		t.Fatal("original revision or its source was lost", archived, e)
 	}
 	spec.Subject = 999
 	if _, e = a.SaveLayered(10, "unrelated person", seq, spec, false); !errors.Is(e, ErrMemoryInput) {

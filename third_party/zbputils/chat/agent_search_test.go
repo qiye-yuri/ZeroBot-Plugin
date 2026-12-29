@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -61,6 +62,83 @@ func TestAgentHistorySearchBoundScopeFailureAndBudget(t *testing.T) {
 	}
 	if !strings.Contains(payload, "旧记录") || strings.Contains(payload, "synthetic sensitive path") || !strings.Contains(payload, "历史检索失败") {
 		t.Fatal("retrieval provenance/error missing")
+	}
+}
+
+func TestRecommendationReceivesCorrectedPreference(t *testing.T) {
+	const (
+		original   = "我喜欢恐怖游戏"
+		correction = "更正，只喜欢解谜游戏，不喜欢恐怖元素"
+		question   = "推荐个周末玩的游戏"
+		previous   = "首选恐怖游戏"
+		current    = "首选无恐怖元素的解谜游戏"
+	)
+	store, _ := memoryFixture(t)
+	spec := MemorySpec{Kind: "personal", Subject: 123, Attribute: "preference.game"}
+	for revision, turn := range []struct{ input, memory string }{
+		{original, previous},
+		{correction, current},
+	} {
+		seq, err := store.history.appendWithSequence(10, "event", historyEvent(10, turn.input))
+		if err != nil {
+			t.Fatal(err)
+		}
+		spec.Revision = int64(revision)
+		if _, err = store.SaveLayered(10, turn.memory, seq, spec, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := store.history.Append(10, "event", historyEvent(10, question)); err != nil {
+		t.Fatal(err)
+	}
+	ag := goba.NewAgent(&goba.Config{MemoryLayers: true}, 16, 8, time.Hour, "", store, true, true)
+	ag.SetHistoryStore(store.history)
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		var body struct {
+			Messages []struct{ Role, Content string }
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || len(body.Messages) < 2 {
+			t.Errorf("invalid recommendation request: %v", err)
+			http.Error(w, "missing messages", http.StatusBadRequest)
+			return
+		}
+		// The user's old words belong in history. Only the current preference
+		// belongs in the host context appended after the latest event.
+		last := len(body.Messages) - 1
+		var history []string
+		for _, msg := range body.Messages[:last] {
+			if strings.Contains(msg.Content, previous) || strings.Contains(msg.Content, current) {
+				t.Error("saved preference appeared before the runtime context")
+			}
+			if msg.Role == "user" {
+				history = append(history, msg.Content)
+			}
+		}
+		rest := strings.Join(history, "\n")
+		for _, want := range []string{original, correction, question} {
+			_, after, ok := strings.Cut(rest, want)
+			if !ok {
+				t.Errorf("missing or out-of-order event %q", want)
+				break
+			}
+			rest = after
+		}
+		runtime := body.Messages[last]
+		if runtime.Role != "user" || !strings.Contains(runtime.Content, spec.Attribute) ||
+			strings.Count(runtime.Content, current) != 1 || strings.Contains(runtime.Content, previous) {
+			t.Error("runtime context must contain only the corrected preference, exactly once")
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]string{"role": "assistant", "content": `{"action":"end_action","params":{}}`}}}})
+	}))
+	defer server.Close()
+	api := deepinfra.NewAPI(server.URL, "fixture")
+	api.SetHTTPClient(server.Client())
+	actions, ended, err := NextAgentActions(&ag, false, 1, api, model.NewOpenAI("fixture", "", .7, 1, 512, ""), 10, goba.PermRoleUser)
+	if err != nil || !ended || len(actions) != 0 || calls.Load() != 1 {
+		t.Fatalf("calls=%d ended=%v actions=%d err=%v", calls.Load(), ended, len(actions), err)
 	}
 }
 
