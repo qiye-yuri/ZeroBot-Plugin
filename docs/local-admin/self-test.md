@@ -2347,3 +2347,35 @@ go run ./scripts/smoke-aiimage-help.go -binary .local/bin/zerobot-aiimage-gif.ex
 go run ./scripts/smoke-test-isolation.go -binary-name zerobot-aiimage-gif.exe
 go run ./scripts/smoke-local-admin.go -binary-name zerobot-aiimage-gif.exe
 ```
+
+## 2026-12-29 本地画图
+
+使用独立 OneBot、合成身份和临时数据，核对[本地画图](aiimage-local.md)与云端入口。普通用户与主人测试命令分开，测试批次之间以及测试后的普通上下文没有混入测试内容。未接入日常服务、真实 QQ 或付费模型。历史实机结果、模拟 WebUI 与聊天服务的覆盖范围见[验收记录](aiimage-local-acceptance.md)。
+
+- Git 原始换行与 Windows 换行分别通过 233 项 Go 顶层测试，画图插件 64 项、计价和额度 4 项、后台 165 项。Windows 换行构建另通过本地画图、帮助和 GIF 三项整机专项。54 项重点用例随机排序复跑 5 轮，独立对账测试和相关 `go vet` 通过。
+- 55 项离线界面检查通过，覆盖云端设置与本地画图提示、草稿、插件用法复制和下载。检查了隔离生成的 `/用法 aiimage` 卡片。
+- 13 个整机专项通过，覆盖云端生成、配置、预算、2.5、参数、参考图、引用、多图选择、帮助、GIF、本地画图、撤回及测试隔离。另用 #78 候选写入合成设置和额度，再切换到本次候选复跑 GIF 专项，重启后已用余额未恢复。
+- 153 项后台整机隔离检查通过。核对本地命令、模拟出图、排队与撤回、GIF 新装和升级共 10 个临时 SQLite 配置库与账本，完整性检查均通过。三个本地画图场景中，预算、用量、额度和额度审计表均无新增记录。
+
+在独立 Windows 副本按[隔离准备说明](aiimage-cloud-acceptance.md#复跑入口)备好固定资源。从项目根目录执行，使用 Go 1.26.10，构建时设置 `CGO_ENABLED=0`。以下命令不会请求真实 WebUI。
+
+```powershell
+$env:CGO_ENABLED = '0'
+go test -count=1 -shuffle=on -skip '^TestReal' ./internal/imagegen ./plugin/aiimage ./internal/localadmin
+go test -count=5 -shuffle=on -skip '^TestReal' -run 'SD|LocalImage|LocalDrawing|Help|GIF|Credit|Usage|Costs|Image26|Budget|Complexity|Reference|ReplyImage' ./internal/imagegen ./plugin/aiimage ./internal/localadmin
+go test -count=1 ./scripts/audit-image-credit.go ./scripts/audit-image-credit_test.go
+go vet ./internal/imagegen ./plugin/aiimage ./internal/localadmin
+go vet ./scripts/smoke-aiimage-local.go
+go vet ./scripts/smoke-aiimage-help.go
+node --test --test-concurrency=1 scripts/test-ai-image-ui.mjs scripts/test-ai-discard-ui.mjs scripts/test-ai-draft-fields-ui.mjs scripts/test-ai-draft-ui.mjs scripts/test-plugin-usage-ui.mjs
+go generate main.go
+go build -trimpath -o .local/bin/zerobot-sd-webui.exe .
+foreach ($item in 'aiimage','aiimage-admin','aiimage-budget','aiimage25','aiimage-options','aiimage-reference','aiimage-reply','aiimage-select','aiimage-help','aiimage-gif','aiimage-local','recall') {
+    go run "./scripts/smoke-$item.go" -binary .local/bin/zerobot-sd-webui.exe
+    if ($LASTEXITCODE -ne 0) { throw "专项失败 $item" }
+}
+go run ./scripts/smoke-test-isolation.go -binary-name zerobot-sd-webui.exe
+go run ./scripts/smoke-local-admin.go -binary-name zerobot-sd-webui.exe
+```
+
+如需单独复验真实本机 WebUI，请先确认服务空闲且允许使用 GPU，再给 `smoke-aiimage-local.go` 追加 `-draw`。这会执行一次文生图和一次图生图，仍使用独立 OneBot。可追加 `-model` 和本机已安装的模型简称或哈希选择第一次使用的模型。

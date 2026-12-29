@@ -4,11 +4,15 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"flag"
 	"fmt"
-	qa "github.com/FloatTech/ZeroBot-Plugin/internal/adminqa"
+	"image"
+	_ "image/jpeg"
+	_ "image/png"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -16,6 +20,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
+
+	qa "github.com/FloatTech/ZeroBot-Plugin/internal/adminqa"
 )
 
 var candidateBinary = flag.String("binary", ".local/bin/zerobot-aiimage-help.exe", "isolated candidate executable")
@@ -92,13 +98,21 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	for _, raw := range v["plugins"].([]any) {
+	plugins := v["plugins"].([]any)
+	var usage string
+	for _, raw := range plugins {
 		p := raw.(map[string]any)
 		if p["name"] == "aiimage" {
+			usage, _ = p["usage"].(string)
 			_, err = c.Checked("POST", "/api/plugin-switch", map[string]any{"name": "aiimage", "groupId": "0", "mode": "enabled", "revision": p["state"].(map[string]any)["revision"]})
 			if err != nil {
 				return err
 			}
+		}
+	}
+	for _, term := range []string{"本地画图帮助", "本地画图模型", "本地画图状态", "--翻译", "AI画图帮助", "仅主人私聊"} {
+		if !strings.Contains(usage, term) {
+			return fmt.Errorf("admin usage missing %s", term)
 		}
 	}
 	send := func(cmd, want string) error {
@@ -111,7 +125,53 @@ func run() error {
 		}
 		return nil
 	}
+	found := false
+	for page := 1; page <= (len(plugins)+19)/20; page++ {
+		reply, _, err := h.SendWithContext(ctx, qa.Owner+1, fmt.Sprintf("/服务列表 %d", page))
+		if err != nil {
+			return err
+		}
+		if strings.Contains(reply, "插件：aiimage\n") {
+			found = strings.Contains(reply, usage)
+			break
+		}
+	}
+	if !found {
+		return fmt.Errorf("service list did not include full admin usage for aiimage")
+	}
+	cardReply, _, err := h.SendWithContext(ctx, qa.Owner+1, "/用法 aiimage")
+	if err != nil || !h.ImageReceived {
+		return fmt.Errorf("plugin usage card missing: %.100s %v", cardReply, err)
+	}
+	var segments []struct {
+		Type string
+		Data map[string]string
+	}
+	if err = json.Unmarshal(h.LastSentMessage(), &segments); err != nil {
+		return err
+	}
+	var card []byte
+	for _, seg := range segments {
+		if seg.Type == "image" {
+			card, err = base64.StdEncoding.DecodeString(strings.TrimPrefix(seg.Data["file"], "base64://"))
+			if err != nil {
+				return err
+			}
+		}
+	}
+	_, format, err := image.Decode(bytes.NewReader(card))
+	if err != nil {
+		return fmt.Errorf("usage card: %w", err)
+	}
+	if err = os.WriteFile(filepath.Join(parent, "usage."+format), card, 0600); err != nil {
+		return err
+	}
 	memberLookups := h.ActionCount("get_group_member_info")
+	for _, cmd := range []string{"本地画图帮助", "AI画图帮助 本地", "AI画图帮助 全部"} {
+		if err = send(cmd, "本地画图 · SD WebUI"); err != nil {
+			return err
+		}
+	}
 	for _, pair := range [][2]string{{"AI画图帮助", "基本格式"}, {"AI画图 --help", "不占画图预算"}, {"AI画图帮助 动图", "--frame-count=4"}, {"AI画图帮助 参数", "--compression=80"}, {"AI画图帮助 尺寸", "4k-portrait"}, {"AI画图帮助 质量", "xhigh"}, {"AI画图帮助 输出", "--moderation=auto"}, {"AI画图帮助 流式", "--partial-images=0"}, {"AI画图帮助 配置", "仅机器人主人私聊"}, {"AI画图帮助 预算", "重启"}, {"AI画图帮助 示例", "两张透明WebP"}, {"AI画图帮助 全部", "两张透明WebP"}, {"AI画图帮助 未知主题", "未找到该帮助主题"}} {
 		if err = send(pair[0], pair[1]); err != nil {
 			return err
@@ -133,7 +193,7 @@ func run() error {
 	if err = json.Unmarshal(h.LastSentMessage(), &helpNodes); err != nil {
 		return err
 	}
-	if len(helpNodes) != 11 {
+	if len(helpNodes) != 12 {
 		return fmt.Errorf("wrong help node count: %d", len(helpNodes))
 	}
 	for _, node := range helpNodes {

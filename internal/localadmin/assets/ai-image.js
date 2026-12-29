@@ -3,7 +3,7 @@ function resetAIImage(){aiBaselines.delete("image");$("ai-image-form").replaceCh
 function renderAIImage(value){
  const form=$("ai-image-form");form.replaceChildren();form.hidden=false;
  const fields=document.createElement("fieldset"),heading=document.createElement("h2"),note=document.createElement("p");
- heading.textContent="AI画图 · 独立配置";note.className="field-help";note.textContent="本实例所有画图会话共用。地址须为完整图片生成端点；本地无鉴权服务可清除密钥。保存前备份，不改变插件开关。";fields.append(heading,note);
+ heading.textContent="AI画图 · 独立配置";note.className="field-help";note.textContent="本页仅设置“AI画图”，所有使用该命令的会话共用配置。地址须为完整图片生成端点。使用“本地画图”无需修改地址或清除密钥。保存前自动备份，插件开关保持不变。";fields.append(heading,note);
  const label=document.createElement("label"),mode=document.createElement("select");mode.id="ai-image-mode";label.htmlFor=mode.id;label.textContent="接口类型";
  for(const [v,t] of [["openai","OpenAI / 本地兼容接口"],["siliconflow","硅基流动兼容接口"]]){const option=document.createElement("option");option.value=v;option.textContent=t;mode.append(option);}mode.value=value.mode;fields.append(label,mode);
  const url=aiInput(fields,"image-url","图片生成接口地址","url",value.url);url.required=true;url.maxLength=2048;url.placeholder="https://api.openai.com/v1/images/generations";

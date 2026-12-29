@@ -22,6 +22,13 @@ const idle=page=>page.waitForFunction(()=>!aiBusy);
 async function reply(page,value){await page.evaluate(value=>replies.push(value),value);}
 
 
+test('cloud settings explain the separate SD WebUI command before and after loading',async t=>{
+ const page=await fixture(t);
+ assert.match(await page.locator('#ai-image-panel').textContent(),/本地画图.*SD WebUI.*本地画图帮助/);
+ assert.match(await page.locator('#ai-image-form').textContent(),/本地画图.*无需修改地址或清除密钥/);
+ assert.deepEqual(await page.evaluate(()=>requests),[]);
+});
+
 test('save sends independent config and clears new key',async t=>{
  const page=await fixture(t);await page.locator('#ai-field-image-model').fill('new-model');await page.selectOption('#ai-image-key-action','replace');await page.locator('#ai-image-key').fill('SYNTHETIC_IMAGE_KEY');
  assert.doesNotMatch(await page.locator('#ai-draft-field-list').textContent(),/SYNTHETIC_IMAGE_KEY/);

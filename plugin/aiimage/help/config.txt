@@ -1,5 +1,7 @@
 AI画图帮助 · 主人配置
 
+本页只设置 AI画图。使用 SD WebUI 请发送 本地画图帮助，无需改动这里的地址或密钥。
+
 以下命令仅机器人主人私聊可执行（括号占位内容换成实际值，不要发送括号）：
 设置AI画图接口类型 openai
 设置AI画图接口地址 https://api.openai.com/v1/images/generations
