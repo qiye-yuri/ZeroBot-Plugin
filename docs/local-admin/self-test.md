@@ -2308,7 +2308,7 @@ Windows 复验时在项目根目录运行 `go generate main.go`、`go build -tri
 
 Windows 复验需要准备好项目的固定图片、字体和素材。先在项目根目录运行 `go test -count=1 -skip '^TestReal' ./internal/aicommands`，核对当日选材、最近记录上限、人物继承、总结模型选择与更正顺序。
 
-再执行 `go generate main.go`、`go build -trimpath -o .local/bin/zerobot-group-diary-candidate.exe .` 和 `go run ./scripts/smoke-group-diary.go`。回放脚本可加 `-resource-root <静态资源根目录>`。标准模拟历史没有时间戳，脚本验证日记拒用无日期素材、总结模型选择、权限、凭据过滤、共用限额与读取失败。带时间戳的两群日记生成、跨批次隔离和界面检查由本机独立回放另行验证。
+再执行 `go generate main.go`、`go build -trimpath -o .local/bin/zerobot-group-diary-candidate.exe .` 和 `go run ./scripts/smoke-group-diary.go`。回放脚本可加 `-resource-root <静态资源根目录>`。当时的标准模拟历史没有时间戳，脚本验证日记拒用无日期素材、总结模型选择、权限、凭据过滤、共用限额与读取失败。带时间戳的两群日记生成、跨批次隔离和界面检查当时由本机独立回放验证。现行脚本已加入[带时间戳的场景](#群日记带时间戳联测)。
 
 ## 2026-12-29 群日记合并前复验
 
@@ -2409,3 +2409,29 @@ go run ./scripts/smoke-recall.go -binary .local/bin/zerobot-recall.exe -out .loc
 在临时测试副本中模拟密钥回显、绘图配置被改写、兼容服务误计价、撤回后预留丢失、拦截后余额变化、绘图使用费用密钥、混淆月预算与余额不足提示和撤回后仍下载图片。8 种业务异常及上文 3 种输出异常均按预期失败，未写出成功报告。
 
 233 项 Go 测试通过，其中 54 项重点用例另跑 5 轮。额度对账脚本测试、相关 `go vet` 和画图预算、引用回复、测试数据隔离专项均通过。后台 153 项检查沿用上传时同一程序的结果。本次未部署，未连接真实 QQ、模型或账单服务。
+
+## 群日记带时间戳联测
+
+维护者可在独立 Windows 副本中运行 [smoke-group-diary.go](../../scripts/smoke-group-diary.go)。运行者需能启动本机进程、监听回环地址并写入 `.local`。脚本自建 OneBot、合成身份、后台配置、群历史和本地模拟模型，无需真实 QQ、管理员账号或模型密钥。使用项目指定的 Go 工具链，按 [PrepareFixture](../../internal/adminqa/harness_windows.go) 备齐 8 个固定资源，从副本根目录执行。
+
+```powershell
+$env:CGO_ENABLED = '0'
+go test -count=1 -shuffle=on -skip '^TestReal' ./internal/adminqa ./internal/aicommands
+go vet ./scripts/smoke-group-diary.go
+go generate main.go
+go build -trimpath -o .local/bin/zerobot-group-diary-candidate.exe .
+go run ./scripts/smoke-group-diary.go
+```
+
+固定资源在别处时，最后一行可追加 `-resource-root ".local/固定资源"`，指向包含 `data` 的资源根目录。该参数只改变固定资源的读取位置。程序仍取自上面的构建路径，每次运行都在 `.local/diary-qa-*` 新建隔离目录。检查每条命令的退出码，任一步失败就停止。联测成功时退出码为 0，终端打印 4 行 `PASS`。输出中的 `ARTIFACTS` 指向本轮本机资料，勿上传。
+
+| 检查 | 预期结果 |
+| --- | --- |
+| 无日期历史和模型选择 | 日记拒用无日期素材，群聊总结可以使用。两个命令共享请求间隔，凭据设置命令不会发给模型。 |
+| 读取失败 | OneBot 报错时，即使响应里有文字，日记和总结都不请求模型。 |
+| 成员权限 | 随机回复率为 100% 时，普通成员的命令仍不读历史、不回复、不占用管理员的请求次数。 |
+| 带时间戳的历史 | 两个群各用独立人设和昵称。模拟历史先返回更正，再返回原话。群总结模型只收到本群北京时间零点与零点后一秒的两条文字，顺序从早到晚。昨天、明天和其他群的消息均排除。第三个群只有昨天的记录，提示材料不足，不调用模型。 |
+
+编写回放时，先用 [SetGroupHistoryRows](../../internal/adminqa/harness_windows.go) 保存本群的历史快照，再用 `SendGroupAs` 发送命令。其他群的历史保持不变，传空列表可清空本群。`SendGroupWithContext` 会将本群历史替换为一条无日期文字。实际命令、权限和材料范围见[写群日记](ai-center.md#写群日记)。
+
+2026-12-30 的默认目录和指定资源目录复跑都通过。在临时副本中模拟日期错误、排序颠倒、混入昨天、排除零点、混入明天、混入其他群、串用人设、选错模型以及当天无材料仍调用模型，9 种异常均触发联测失败。另行回放了群日记和群聊总结。两批测试和结束后的正常请求共 6 次，每次只读取对应范围的消息。未连接真实模型或 QQ，未验证实际文风、费用和收件。
