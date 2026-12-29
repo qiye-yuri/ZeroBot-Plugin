@@ -2289,3 +2289,9 @@ node --check internal/localadmin/assets/overview.js通过；node --test scripts/
 - 同一程序另跑 Agent 隔离回放，7 次本地模拟请求通过，确认独立测试记忆库、批次隔离和结束后日常上下文干净。本次未部署到日常程序，未调用真实模型或发送真实 QQ 消息，实际判断质量、费用和收件未验证。
 
 Windows 复验时在项目根目录运行 `go generate main.go`、`go build -trimpath -o .local/bin/zerobot-ai-proactive.exe .` 和 `go run ./scripts/test-proactive.go`。当前目录缺少测试所用静态资源时，最后一条命令可加 `-resource-root <资源根目录>`。回放只复制固定的图片、字体、词典和示例素材，生成独立配置及数据。
+
+## 2026-12-29 群主动接话合并前复验
+
+在 [PR #72](https://github.com/qiye-yuri/ZeroBot-Plugin/pull/72) 的 `28bbf28d` 上重跑 247 项 Go 测试、33 项离线界面检查和静态检查，全部通过。候选程序的 SHA-256 与[上传时的验证](#2026-12-29-主动接话整理)一致。
+
+独立进程使用合成身份、模拟 OneBot、本地模拟模型和独立数据目录。26 项回放通过，包含两轮实际计时、拒绝接话后重新计时、到期先判断再回复和测试结束后的正常续聊。另一次 Agent 回放的 7 次请求全部落在本地模拟模型，测试批次、测试记忆与日常上下文隔离检查通过。没有调用真实模型或发送真实 QQ 消息。

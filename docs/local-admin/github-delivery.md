@@ -809,3 +809,7 @@ PR #50部署记录：2026-10-28 11:43已部署并完成独立检查，程序哈�
 [草稿 PR #72](https://github.com/qiye-yuri/ZeroBot-Plugin/pull/72) 已从 `codex/proactive-chat-upload` 提交至 `master`，基线 `a0d2d15f`，实现提交 `c32a51bbdd7085cdf1cad60431c04e835bce1787`。15 份实现、测试和使用文档已逐项核对，回读远端文件树与本地暂存版本一致。本条记录单独补交。
 
 [主动接话](ai-center.md#按间隔主动接话与相关续聊)改为到期先判断。复查修复了测试消息影响日常判断、过期对话随新回复重新出现及用法卡片文字重叠。247 项 Go 测试、31 项离线表单回归、2 项用法导出检查、26 项隔离回放和独立构建通过，详见[自测记录](self-test.md#2026-12-29-主动接话整理)。创建草稿时 GitHub 未返回检查项。本批未合入、未部署，未调用真实模型或发送真实 QQ 消息，日常配置和数据保持原样。
+
+## 2026-12-29 PR72 群主动接话合并
+
+[PR #72](https://github.com/qiye-yuri/ZeroBot-Plugin/pull/72) 已合入 `master`。合并前核对了 2 次提交和 16 份文件，没有待处理的审查意见。合并时锁定 `28bbf28d`，[合并提交 `e49781f2`](https://github.com/qiye-yuri/ZeroBot-Plugin/commit/e49781f232a467cc6c78e0706a19c482ed979bd9) 的两个父提交分别为 `a0d2d15f` 和 `28bbf28d`，完整文件树与审查版本一致。GitHub 未返回 CI 检查项。[合并前复验](self-test.md#2026-12-29-群主动接话合并前复验)在独立环境完成，日常程序和配置未变。
