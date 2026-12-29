@@ -31,6 +31,22 @@ func init() {
 		}
 		return sdb.admin(next, backup)
 	}
+	core.RuntimeCreditAdmin = func(next *core.CreditUpdate) (core.CreditStatus, error) {
+		if e := sdb.open(en.DataFolder() + "aiimage.db"); e != nil {
+			return core.CreditStatus{}, e
+		}
+		sdb.Lock()
+		defer sdb.Unlock()
+		db, e := sdb.ledger()
+		if e != nil {
+			return core.CreditStatus{}, e
+		}
+		defer db.Close()
+		if next != nil {
+			return core.ConfirmCredit(db, *next, time.Now())
+		}
+		return core.ReadCredit(db, time.Now())
+	}
 	getdb := func(ctx *zero.Ctx) bool {
 		if err := sdb.open(en.DataFolder() + "aiimage.db"); err != nil {
 			ctx.SendChain(message.Text("画图配置读取失败"))
@@ -187,25 +203,31 @@ func init() {
 				ctx.SendChain(message.Text("正在生成图片，请稍候..."))
 			}
 			if checkRecall() != nil {
+				// Keep the existing reservation, but the request is no longer in flight.
+				_ = sdb.finish(reservation, false)
 				return
 			}
-			images, err := generateImageWithPreview(imageHTTPClient, cfg, mode, prompt, settings, func(img string, index int) {
+			observation := &usageObservation{}
+			images, err := generateImageObserved(imageHTTPClient, cfg, mode, prompt, settings, func(img string, index int) {
 				if checkRecall() == nil {
 					ctx.SendChain(message.Text("生成预览（非最终图片） #", index), message.Image(img))
 				}
-			}, references...)
-			accountErr := sdb.finish(reservation, err == nil)
+			}, observation, references...)
+			accountNote, accountErr := sdb.finishUsage(reservation, err == nil, cfg, mode, observation)
 			if checkRecall() != nil {
 				return
 			}
 			if accountErr != nil {
-				ctx.SendChain(message.Text("预算状态写入失败，本次预留仍保留。"))
+				accountNote = "预算状态写入失败，请主人核对预留记录。"
+				if err != nil {
+					ctx.SendChain(message.Text(accountNote))
+				}
 			}
 			if err != nil {
 				ctx.SendChain(message.Text("画图失败: ", err, "；本次预算预留保留，避免远端已收费却重复放行。"))
 				return
 			}
-			msg := message.Message{message.Text("图片生成完成\n模型: ", cfg.ModelName, "\n质量: ", settings.Quality, "\n尺寸: ", settings.Size, "\n参考图: ", len(references), "张\n最终图片: ", len(images), "张\n预算占用: $", dollars(reservation.Amount))}
+			msg := message.Message{message.Text("图片生成完成\n模型: ", cfg.ModelName, "\n质量: ", settings.Quality, "\n尺寸: ", settings.Size, "\n参考图: ", len(references), "张\n最终图片: ", len(images), "张\n", accountNote)}
 			for _, img := range images {
 				msg = append(msg, message.Image(img))
 			}

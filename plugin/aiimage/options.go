@@ -104,6 +104,14 @@ func validateOptions(c imageConfig, mode string, v renderSettings) error {
 		}
 	}
 	family := modelFamily(c.ModelName)
+	if o.Complexity != "" {
+		if mode != "openai" || family != "gpt-image-2.6" {
+			return fmt.Errorf("complexity仅支持GPT Image 2.6，其他模型请留空")
+		}
+		if o.Complexity != "low" && o.Complexity != "medium" && o.Complexity != "high" {
+			return fmt.Errorf("复杂度须为low、medium或high")
+		}
+	}
 	if mode == "openai" && (family == "gpt-image-1.5" || family == "gpt-image-1-mini") {
 		if v.Quality == "xhigh" || v.Quality == "max" {
 			return fmt.Errorf("该旧模型不支持xhigh/max")
@@ -158,6 +166,8 @@ func parseImageOptions(prompt string, v renderSettings) (string, renderSettings,
 			o.Compression = integer()
 		case "n":
 			o.Count = integer()
+		case "complexity":
+			o.Complexity = value
 		case "moderation":
 			o.Moderation = value
 		case "stream":

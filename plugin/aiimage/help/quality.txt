@@ -4,9 +4,12 @@ AI画图帮助 · 质量 --quality
 low：低档
 medium：中等
 high：高档
-xhigh：超高，仅GPT Image 2.5
-max：最高，仅GPT Image 2.5
+xhigh：超高，GPT Image 2.5 和 2.6 可用
+max：最高，GPT Image 2.5 和 2.6 可用
 auto：模型自动选择，写--quality=auto，预算按最高档预留
+
+2.6 还可用 --complexity 设置规划复杂度。它与画质独立，局部改动可选 low，普通场景可选 medium，复杂排版可选 high。
+例：AI画图 --complexity=low --quality=high 将背景换成蓝色
 
 例：AI画图 --size=2k --quality=max 一座细节丰富的城堡
 

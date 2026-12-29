@@ -3,16 +3,21 @@ package imagegen
 import sql "github.com/FloatTech/sqlite"
 
 type BudgetStatus struct {
-	Month        string `json:"month"`
-	Timezone     string `json:"timezone"`
-	ChargedUSD   string `json:"chargedUSD"`
-	RemainingUSD string `json:"remainingUSD"`
-	UncertainUSD string `json:"uncertainUSD"`
-	Requests     int    `json:"requests"`
-	Uncertain    int    `json:"uncertain"`
-	Stopped      bool   `json:"stopped"`
+	Available     int64         `json:"-"`
+	Credit        *CreditStatus `json:"credit,omitempty"`
+	UsageCostUSD  string        `json:"usageCostUSD"`
+	UsageRequests int           `json:"usageRequests"`
+	Month         string        `json:"month"`
+	Timezone      string        `json:"timezone"`
+	ChargedUSD    string        `json:"chargedUSD"`
+	RemainingUSD  string        `json:"remainingUSD"`
+	UncertainUSD  string        `json:"uncertainUSD"`
+	Requests      int           `json:"requests"`
+	Uncertain     int           `json:"uncertain"`
+	Stopped       bool          `json:"stopped"`
 }
 type GenerationOptions struct {
+	Complexity          string `json:"complexity,omitempty"`
 	ReferenceReserveUSD string `json:"referenceReserveUSD"`
 	Background          string `json:"background"`
 	Format              string `json:"format"`

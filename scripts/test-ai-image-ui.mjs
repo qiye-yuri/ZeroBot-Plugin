@@ -93,3 +93,95 @@ test('cost config uses separate key, masks draft and renders provider report as 
  assert.equal(await page.evaluate(()=>requests[1].body.start),'2026-10-29');
  await page.evaluate(()=>resetAI());assert.equal(await page.locator('#ai-cost-form').isHidden(),true);
 });
+
+const activeCredit={
+ enabled:true,revision:'a'.repeat(64),confirmedUSD:'3.750000',remainingUSD:'3.500000',
+ occupiedUSD:'0.250000',pendingUSD:'0.010000',providerStartUTC:'2026-10-01',
+ providerBaselineUSD:'1.000000',providerTotalUSD:'1.150000',expiresAt:'2026-11-01T00:00:00Z',expired:false
+};
+
+test('credit needs fresh amounts and confirmation and preserves unrelated drafts',async t=>{
+ const page=await fixture(t);
+ await page.selectOption('#ai-image-key-action','replace');
+ await page.locator('#ai-image-key').fill('UNSAVED');
+ await reply(page,{enabled:false,revision:'b'.repeat(64)});
+ await page.locator('#ai-credit-load').click();
+ await idle(page);
+ await page.locator('#ai-field-credit-balance').fill('3.75');
+ await page.locator('#ai-field-credit-expiry').fill('2026-11-01T08:00:00+08:00');
+ await page.locator('#ai-field-credit-start').fill('2026-10-01');
+ await page.locator('#ai-field-credit-baseline').fill('1');
+ const submit=page.locator('#ai-credit-form button[type=submit]');
+ await submit.click();
+ assert.equal(await page.evaluate(()=>requests.length),1);
+ await page.locator('#ai-field-credit-confirm').check();
+ await reply(page,activeCredit);
+ await submit.click();
+ await idle(page);
+ const sent=await page.evaluate(()=>requests[1]);
+ assert.deepEqual(sent,{url:'/api/ai-image-credit',body:{
+  revision:'b'.repeat(64),balanceUSD:'3.75',expiresAt:'2026-11-01T08:00:00+08:00',
+  providerStartUTC:'2026-10-01',providerBaselineUSD:'1',confirm:true
+ }});
+ assert.equal(await page.locator('#ai-field-image-budget').isDisabled(),true);
+ assert.match(await page.locator('#ai-image-budget-status').textContent(),/3\.500000/);
+ assert.equal(await page.locator('#ai-image-key').inputValue(),'UNSAVED');
+ assert.equal(await page.locator('#ai-field-credit-balance').inputValue(),'');
+ assert.equal(await page.locator('#ai-field-credit-baseline').inputValue(),'');
+ assert.equal(await page.locator('#ai-field-credit-confirm').isChecked(),false);
+ assert.deepEqual(await page.evaluate(()=>aiDrafts()),['image']);
+ await page.evaluate(()=>resetAI());
+ assert.equal(await page.locator('#ai-credit-form').isHidden(),true);
+});
+
+test('stale credit confirmation preserves edits and discard affects only the credit form',async t=>{
+ const page=await fixture(t);
+ await page.evaluate(v=>renderImageCredit(v),activeCredit);
+ await page.locator('#ai-field-image-model').fill('draft');
+ await page.locator('#ai-field-credit-balance').fill('2.99');
+ await page.locator('#ai-field-credit-baseline').fill('1.25');
+ await page.locator('#ai-field-credit-confirm').check();
+ await reply(page,{status:409,error:'额度已变化，请重新读取'});
+ await page.locator('#ai-credit-form button[type=submit]').click();
+ await idle(page);
+ assert.match(await page.locator('#ai-error').textContent(),/重新读取/);
+ assert.equal(await page.locator('#ai-field-credit-balance').inputValue(),'2.99');
+ page.once('dialog',d=>d.accept());
+ await page.locator('[data-ai-discard=credit]').click();
+ assert.equal(await page.locator('#ai-field-credit-balance').inputValue(),'');
+ assert.equal(await page.locator('#ai-field-image-model').inputValue(),'draft');
+ assert.deepEqual(await page.evaluate(()=>aiDrafts()),['image']);
+});
+
+test('expired credit disables monthly edits and never submits the inactive amount',async t=>{
+ const page=await fixture(t);
+ const saved={...settings,budget:{...settings.budget,credit:{...activeCredit,expired:true,remainingUSD:'0.000000'}}};
+ await page.evaluate(v=>renderAIImage(v),saved);
+ assert.match(await page.locator('#ai-image-budget-status').textContent(),/已到期/);
+ assert.equal(await page.locator('#ai-field-image-budget').isDisabled(),true);
+ await reply(page,saved);
+ await page.locator('#ai-image-form button[type=submit]').click();
+ await idle(page);
+ assert.equal(await page.evaluate(()=>'monthlyBudgetUSD' in requests[0].body),false);
+});
+
+test('2.6 complexity is independent of quality and omitted for older models',async t=>{
+ const page=await fixture(t);
+ assert.match(await page.locator('#ai-image-form details').textContent(),/0\.02472/);
+ assert.equal(await page.locator('#ai-image-quality option[value=max]').textContent(),'最高 · 2.5/2.6');
+ await page.locator('#ai-field-image-model').fill('gpt-image-2.6-sunburst');
+ await page.selectOption('#ai-image-complexity','low');
+ await reply(page,{...settings,model:'gpt-image-2.6-sunburst',options:{complexity:'low'}});
+ await page.locator('#ai-image-form button[type=submit]').click();
+ await idle(page);
+ const body=await page.evaluate(()=>requests[0].body);
+ assert.equal(body.options.complexity,'low');
+ assert.equal(body.quality,'medium');
+ await page.locator('#ai-field-image-model').fill('gpt-image-2.5-sunburst');
+ assert.equal(await page.locator('#ai-image-complexity').isDisabled(),true);
+ assert.equal(await page.locator('#ai-image-complexity').inputValue(),'');
+ await reply(page,settings);
+ await page.locator('#ai-image-form button[type=submit]').click();
+ await idle(page);
+ assert.equal(await page.evaluate(()=>'complexity' in requests[1].body.options),false);
+});

@@ -659,11 +659,11 @@ AI费用风险提示支持[调整本页提示阈值](model-request-statistics.md
 
 画图配置现可在后台 AI 设置 → AI画图 · 独立配置 读取和保存，包含接口类型、地址、模型、密钥保留/替换/清除；保存即供下一次画图使用，详见[画图设置](aiimage.md)。
 
-2026-10-29：画图后台新增低/中/高质量（默认中）、分辨率和每月预算（默认100美元）。预算不足自动停止，按北京时间自然月计额、重启不清零；支持--size参数，估算与账单边界见[画图预算说明](aiimage.md)。
+画图默认按北京时间自然月计额。管理员可在 **AI 设置 → 画图 · 实际账户额度** 确认剩余余额和到期时间，启用后跨月不恢复。查看[用量、额度和手动对账](aiimage-usage-costs.md)。
 
 2026-10-29更新：GPT Image 2.5 Flare/Sunburst及各自2026-09-08快照已接入官方预算估价，保留默认中等质量与100美元月限额。模型填对应ID即可，无需填写自定义费用；此前未核实而拒绝的限制已解除，见[2.5计费说明](aiimage-25-pricing.md)。
 
-画图后台现支持2K/4K等合法尺寸及全部适用文生图参数；命令可用--size=4k、--quality=max、--n=2等覆盖单次请求，完整说明见[画图可选项](aiimage-options.md)。现有Sunburst/high/1024×1024/100美元配置保持。
+后台支持 2K/4K 等合法尺寸。可用 `--size=4k`、`--quality=max`、`--n=2` 覆盖单次请求。[GPT Image 2.6](aiimage-26.md) 可另外用 `--complexity=low` 调整规划复杂度。完整选项见[画图可选项](aiimage-options.md)。
 
 画图QQ帮助入口：AI画图帮助；完整版本：AI画图帮助 全部；单页如AI画图帮助 尺寸、AI画图帮助 流式。普通用户可查，未配置/预算耗尽仍可查看，帮助不调用模型。见[QQ帮助文档](aiimage-qq-help.md)。
 
@@ -680,7 +680,8 @@ AI画图附图：把图片和AI画图命令放在同一条消息中，绘图模�
 
 - [链接阅读](link-reading.md)
 - [深度搜索](deep-search.md)
-- [绘图服务商费用查询](aiimage-usage-costs.md)
+- [GPT Image 2.6 静态画图](aiimage-26.md)
+- [绘图用量、额度和服务商费用](aiimage-usage-costs.md)
 - [本批接口整合交付](interface-refactor-delivery.md)
 
 

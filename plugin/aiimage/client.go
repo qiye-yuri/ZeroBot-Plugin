@@ -29,6 +29,9 @@ func generateImage(client *http.Client, cfg imageConfig, mode, prompt string, op
 	return generateImageWithPreview(client, cfg, mode, prompt, v, nil)
 }
 func generateImageWithPreview(client *http.Client, cfg imageConfig, mode, prompt string, v renderSettings, preview func(string, int), references ...referenceImage) ([]string, error) {
+	return generateImageObserved(client, cfg, mode, prompt, v, preview, nil, references...)
+}
+func generateImageObserved(client *http.Client, cfg imageConfig, mode, prompt string, v renderSettings, preview func(string, int), observation *usageObservation, references ...referenceImage) ([]string, error) {
 	if !validImageURL(cfg.APIURL) {
 		return nil, fmt.Errorf("接口地址必须是完整的http或https URL")
 	}
@@ -40,8 +43,11 @@ func generateImageWithPreview(client *http.Client, cfg imageConfig, mode, prompt
 	switch mode {
 	case "openai":
 		payload["size"], payload["n"], payload["quality"] = v.Size, o.Count, v.Quality
+		if o.Complexity != "" {
+			payload["complexity"] = o.Complexity
+		}
 		payload["background"], payload["output_format"], payload["moderation"] = o.Background, o.Format, o.Moderation
-		if o.Format != "png" {
+		if o.Format == "jpeg" || o.Format == "webp" {
 			payload["output_compression"] = o.Compression
 		}
 		if o.Stream {
@@ -106,11 +112,18 @@ func generateImageWithPreview(client *http.Client, cfg imageConfig, mode, prompt
 		return nil, fmt.Errorf("无法连接画图接口或等待超时，请检查画图专用代理、网络与等待上限")
 	}
 	defer resp.Body.Close()
+	if observation != nil {
+		observation.RequestID = resp.Header.Get("x-request-id")
+		observation.Quality = v.Quality
+		observation.Stream = o.Stream
+		observation.Count = o.Count
+		observation.Partial = o.PartialImages
+	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return nil, imageAPIError(resp, cfg, prompt, references)
 	}
 	if o.Stream && strings.Contains(resp.Header.Get("Content-Type"), "text/event-stream") {
-		return readImageStream(resp.Body, o.Count, o.PartialImages, preview)
+		return readImageStreamObserved(resp.Body, o.Count, o.PartialImages, preview, observation)
 	}
 	data, err := io.ReadAll(io.LimitReader(resp.Body, maxImageResponse+1))
 	if err != nil {
@@ -123,6 +136,7 @@ func generateImageWithPreview(client *http.Client, cfg imageConfig, mode, prompt
 		Data   []imageItem     `json:"data"`
 		Images []imageItem     `json:"images"`
 		Error  json.RawMessage `json:"error"`
+		Usage  json.RawMessage `json:"usage"`
 	}
 	if json.Unmarshal(data, &result) != nil {
 		return nil, fmt.Errorf("接口未返回有效的图片JSON")
@@ -130,6 +144,7 @@ func generateImageWithPreview(client *http.Client, cfg imageConfig, mode, prompt
 	if len(result.Error) > 0 && string(result.Error) != "null" {
 		return nil, fmt.Errorf("服务商返回错误，请检查接口配置、模型权限与额度")
 	}
+	observation.capture(result.Usage)
 	items := append(result.Data, result.Images...)
 	if len(items) > o.Count {
 		return nil, fmt.Errorf("接口返回图片数超过请求张数")
@@ -146,6 +161,9 @@ func generateImageWithPreview(client *http.Client, cfg imageConfig, mode, prompt
 	}
 	if len(images) == 0 {
 		return nil, fmt.Errorf("接口未返回可发送的图片（需要data[].b64_json或图片URL）")
+	}
+	if observation != nil && len(images) != o.Count {
+		observation.Incomplete = true
 	}
 	return images, nil
 }
@@ -169,6 +187,9 @@ func decodeImageItem(item imageItem) (string, error) {
 	return "", nil
 }
 func readImageStream(body io.Reader, count, partial int, preview func(string, int)) ([]string, error) {
+	return readImageStreamObserved(body, count, partial, preview, nil)
+}
+func readImageStreamObserved(body io.Reader, count, partial int, preview func(string, int), observation *usageObservation) ([]string, error) {
 	limited := &io.LimitedReader{R: body, N: maxImageResponse + 1}
 	scanner := bufio.NewScanner(limited)
 	scanner.Buffer(make([]byte, 4096), maxImageResponse)
@@ -191,6 +212,7 @@ func readImageStream(body io.Reader, count, partial int, preview func(string, in
 			Base64 string          `json:"b64_json"`
 			Index  *int            `json:"image_index"`
 			Error  json.RawMessage `json:"error"`
+			Usage  json.RawMessage `json:"usage"`
 		}
 		if json.Unmarshal([]byte(raw), &event) != nil {
 			return fmt.Errorf("流式接口返回无效JSON")
@@ -215,6 +237,7 @@ func readImageStream(body io.Reader, count, partial int, preview func(string, in
 				preview(img, previewCount)
 			}
 		case "image_generation.completed", "image_edit.completed":
+			observation.capture(event.Usage)
 			if event.Index != nil {
 				if *event.Index < 0 || *event.Index >= count || seen[*event.Index] {
 					return fmt.Errorf("流式最终图片序号异常")

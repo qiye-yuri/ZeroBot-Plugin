@@ -9,7 +9,8 @@ function renderAIImage(value){
  const url=aiInput(fields,"image-url","图片生成接口地址","url",value.url);url.required=true;url.maxLength=2048;url.placeholder="https://api.openai.com/v1/images/generations";
  const model=aiInput(fields,"image-model","画图模型名","text",value.model);model.required=true;model.placeholder="填写服务提供的模型ID";
  const selectField=(id,title,options,current)=>{const l=document.createElement("label"),select=document.createElement("select");select.id=id;l.htmlFor=id;l.textContent=title;for(const [v,t] of options){const o=document.createElement("option");o.value=v;o.textContent=t;select.append(o);}select.value=current;fields.append(l,select);return select;};
- const quality=selectField("ai-image-quality","画图质量（OpenAI模式）",[["low","低"],["medium","中等"],["high","高"],["xhigh","超高 · 2.5"],["max","最高 · 2.5"],["auto","自动 · 按最高档预留"]],value.quality||"medium");
+ const quality=selectField("ai-image-quality","画图质量（OpenAI模式）",[["low","低"],["medium","中等"],["high","高"],["xhigh","超高 · 2.5/2.6"],["max","最高 · 2.5/2.6"],["auto","自动 · 按最高档预留"]],value.quality||"medium");
+ const complexity=selectField("ai-image-complexity","规划复杂度（2.6，与画质独立）",[["","沿用模型默认（2.6 为 high）"],["low","低：局部改动"],["medium","中：均衡"],["high","高：复杂排版/关系"]],value.options?.complexity||"");
  const sizeChoices=[["1024x1024","1024×1024 · 正方形"],["1536x1024","1536×1024 · 横图"],["1024x1536","1024×1536 · 竖图"],["2048x2048","2K · 2048×2048"],["2048x1152","2K横图 · 2048×1152"],["1152x2048","2K竖图 · 1152×2048"],["2560x1440","2560×1440 · 横图"],["3840x2160","4K横图 · 3840×2160（实验性）"],["2160x3840","4K竖图 · 2160×3840（实验性）"],["2880x2880","最大方图 · 2880×2880（实验性）"],["auto","自动 · 按最大像素预留"],["custom","自定义尺寸"]];
  const savedSize=value.size||"1024x1024";const size=selectField("ai-image-size","默认分辨率",sizeChoices,sizeChoices.some(([v])=>v===savedSize)?savedSize:"custom");
  const customSize=aiInput(fields,"image-size-custom","自定义尺寸（宽x高，如1920x1088）","text",savedSize);customSize.maxLength=11;
@@ -27,17 +28,23 @@ function renderAIImage(value){
  const proxy=aiInput(fields,"image-proxy","画图专用代理（留空沿用服务进程环境）","text",optionValue.proxyURL);proxy.maxLength=2048;proxy.placeholder="http://127.0.0.1:7897";
  const timeout=aiInput(fields,"image-timeout","等待上限（秒，30–1200）","number",optionValue.timeoutSeconds,30,1200);
  const optionsHelp=document.createElement("p");optionsHelp.className="field-help";optionsHelp.textContent="新模型尺寸：两边为16的倍数、最大边3840、总像素655360–8294400、长宽比不超过3:1。超过2560×1440总像素为实验性；4K不是4096×4096。旧模型仅支持标准尺寸。auto预留最高质量/最大像素，实际等待和画面由模型决定。PNG忽略压缩率；透明背景不能配JPEG。";fields.append(optionsHelp);
- const budget=aiInput(fields,"image-budget","每月画图预算（美元，0表示停止生成）","number",value.monthlyBudgetUSD??"100",0,100000);budget.step="0.01";
+ const budget=aiInput(fields,"image-budget","每月画图预算（美元，0表示停止生成）","number",value.monthlyBudgetUSD??"100",0,100000);budget.step="0.000001";
  const custom=aiInput(fields,"image-custom-cost","兼容/本地服务每张最高总价（美元；未知留空，免费填0）","number",value.customCostUSD??"",0,10000);custom.step="0.000001";custom.required=false;
  const usage=document.createElement("p");usage.id="ai-image-budget-status";usage.className="field-help";
- const ledger=value.budget;usage.textContent=ledger?`${ledger.month}（北京时间）· 预算占用 $${ledger.chargedUSD} · 剩余 $${ledger.remainingUSD} · 已登记 ${ledger.requests} 次 · 未确认/处理中 $${ledger.uncertainUSD}。${ledger.stopped?"已停止生成。":"余额不足单次预留时也会停止。"}`:"本月预算将在读取后显示。";fields.append(usage);
+ fields.append(usage);showImageBudget(fields,value.budget);
  const priceNote=document.createElement("p");priceNote.id="ai-image-pricing-status";priceNote.className="field-help";priceNote.textContent=value.pricingNote||"OpenAI官方价格自动估算；其他接口需明确单次总价。";fields.append(priceNote);
- const help=document.createElement("p");help.className="field-help";help.textContent="先登记预算再请求，重启不清零，北京时间每月1日重置。官方预算按公开图片单价加20%余量及提示词输入预留计数，不是服务商实际账单；超时或失败不自动退还预留。未知价格停止调用。非官方单次总价由你核实，低估可能超出真实账单预算。Flare和Sunburst已按官方2.5专用计算器接入；实际消耗可能不同，预算使用估价和余量。用 --size=4k、--quality=max、--n=2 等覆盖本次参数；自然语言描述不会自动改API参数。";fields.append(help);
- const prices=document.createElement("details"),summary=document.createElement("summary"),table=document.createElement("table");summary.textContent="模型价格对比（1024×1024，每张输出美元，2026-10-29）";
- for(const row of [["模型","低","中","高"],["gpt-image-1-mini（Deprecated）","0.005","0.011","0.036"],["gpt-image-1.5（Deprecated）","0.009","0.034","0.133"],["gpt-image-2","0.006","0.053","0.211"],["2.5 Flare（估价）","0.00588","0.01317","0.05268"],["2.5 Sunburst（估价）","0.00588","0.01317","0.05268"]]){const tr=document.createElement("tr");for(const text of row){const td=document.createElement(table.children.length?"td":"th");td.textContent=text;tr.append(td);}table.append(tr);}
- const priceHelp=document.createElement("p");priceHelp.className="field-help";priceHelp.textContent="均另计提示词输入。2.5专用计算器中等正方形为439输出token，横/竖图343；Standard文本输入$5/百万token、图片输出$30/百万token。Flare与Sunburst共用官方估算组，不保证实际每张费用相同，不使用Batch或缓存折扣。";
+ const help=document.createElement("p");help.className="field-help";
+ help.textContent="先预留再请求。自然月模式在北京时间每月 1 日使用新预算，实际额度模式到期后需重新确认。成功且用量可核实时按本地费率计算。2.6 的 low、medium、auto 暂时保留预留，失败、超时、用量缺失或不一致也保留预留。未知价格停止调用。兼容接口请核实每张最高总价。";
+ fields.append(help);
+ const prices=document.createElement("details"),summary=document.createElement("summary"),table=document.createElement("table");summary.textContent="本地输出估价（1024×1024，每张美元）";
+ for(const row of [["模型","低","中","高"],["gpt-image-1-mini（历史估价）","0.005","0.011","0.036"],["gpt-image-1.5（历史估价）","0.009","0.034","0.133"],["gpt-image-2","0.00588","0.05268","0.21072"],["2.5 Flare（估价）","0.00588","0.01317","0.05268"],["2.5 Sunburst（估价）","0.00588","0.01317","0.05268"],["2.6 Flare / Sunburst（估价）","0.02472","0.04347","0.05268"]]){const tr=document.createElement("tr");for(const text of row){const td=document.createElement(table.children.length?"td":"th");td.textContent=text;tr.append(td);}table.append(tr);}
+ const priceHelp=document.createElement("p");priceHelp.className="field-help";priceHelp.textContent="仅作预算参考。2.5 中等方图按 439 个输出 Token 估算，2.6 的低、中档分别使用 4.2、3.3 倍系数。按用量结算时，每百万 Token 的文字输入、图片输入、图片输出分别按 5、8、30 美元计算。最终费用以服务商账单为准。";
  const priceLink=document.createElement("a");priceLink.href="https://developers.openai.com/api/docs/guides/image-generation#calculating-costs";priceLink.textContent="OpenAI官方价格与计算说明";priceLink.target="_blank";priceLink.rel="noopener noreferrer";const priceScroll=document.createElement("div");priceScroll.className="table-scroll";priceScroll.style.overflowX="auto";priceScroll.append(table);prices.append(summary,priceScroll,priceHelp,priceLink);fields.append(prices);
- const updateCustom=()=>{customSize.disabled=size.value!=="custom";compression.disabled=format.value==="png";partial.disabled=!stream.checked;if(!stream.checked)partial.value="0";const official=url.value.trim()==="https://api.openai.com/v1/images/generations"&&mode.value==="openai";custom.disabled=official;quality.disabled=mode.value!=="openai";};url.addEventListener("input",updateCustom);mode.addEventListener("change",updateCustom);size.addEventListener("change",updateCustom);format.addEventListener("change",updateCustom);stream.addEventListener("change",updateCustom);updateCustom();
+ const updateCustom=()=>{
+  complexity.disabled=mode.value!=="openai"||!/^gpt-image-2[.]6-(sunburst|flare)$/.test(model.value.trim());
+  if(complexity.disabled)complexity.value="";
+  customSize.disabled=size.value!=="custom";compression.disabled=format.value==="png";partial.disabled=!stream.checked;if(!stream.checked)partial.value="0";const official=url.value.trim()==="https://api.openai.com/v1/images/generations"&&mode.value==="openai";custom.disabled=official;quality.disabled=mode.value!=="openai";};
+ model.addEventListener("input",updateCustom);url.addEventListener("input",updateCustom);mode.addEventListener("change",updateCustom);size.addEventListener("change",updateCustom);format.addEventListener("change",updateCustom);stream.addEventListener("change",updateCustom);updateCustom();
  const keyLabel=document.createElement("label"),action=document.createElement("select"),key=document.createElement("input"),clear=document.createElement("label"),confirm=document.createElement("input"),status=document.createElement("p");
  action.id="ai-image-key-action";keyLabel.htmlFor=action.id;keyLabel.textContent="画图密钥";
  for(const [v,t] of [["keep","保留当前密钥"],["replace","替换为新密钥"],["clear","清除密钥"]]){const option=document.createElement("option");option.value=v;option.textContent=t;action.append(option);}
@@ -50,7 +57,7 @@ function renderAIImage(value){
  rememberAIForm("image",form);aiBaselines.get("image").image=structuredClone(value);
  form.onsubmit=async event=>{
   event.preventDefault();if(!authenticated||aiBusy)return;
-  const body={revision:value.revision,mode:mode.value,url:url.value.trim(),model:model.value.trim(),quality:quality.value,size:size.value==="custom"?customSize.value.trim():size.value,options:{referenceReserveUSD:referenceReserve.value,background:background.value,format:format.value,compression:Number(compression.value),count:Number(count.value),moderation:moderation.value,stream:stream.checked,partialImages:stream.checked?Number(partial.value):0,safetyIdentifier:identifier.value,proxyURL:proxy.value.trim(),timeoutSeconds:Number(timeout.value)},monthlyBudgetUSD:budget.value,customCostUSD:custom.disabled?"":custom.value,key:{action:action.value}};
+  const body={revision:value.revision,mode:mode.value,url:url.value.trim(),model:model.value.trim(),quality:quality.value,size:size.value==="custom"?customSize.value.trim():size.value,options:{...(complexity.value?{complexity:complexity.value}:{}),referenceReserveUSD:referenceReserve.value,background:background.value,format:format.value,compression:Number(compression.value),count:Number(count.value),moderation:moderation.value,stream:stream.checked,partialImages:stream.checked?Number(partial.value):0,safetyIdentifier:identifier.value,proxyURL:proxy.value.trim(),timeoutSeconds:Number(timeout.value)},...(budget.disabled?{}:{monthlyBudgetUSD:budget.value}),customCostUSD:custom.disabled?"":custom.value,key:{action:action.value}};
   if(action.value==="replace")body.key.value=key.value;
   if(action.value==="clear"){if(!confirm.checked){showError("ai-error",new Error("请确认清除画图密钥。"));return;}body.key.confirm=true;}
   const generation=aiGeneration;aiBusyState(true);$("ai-error").hidden=true;
@@ -92,3 +99,93 @@ function renderImageCosts(value){
  query.onclick=()=>{if(project.value.trim()!==value.projectID||apiKey.value.trim()!==value.apiKeyID||proxy.value.trim()!==value.proxyURL||key.value||clear.checked){showError("ai-error",new Error("请先保存费用查询配置"));return;}run("/api/ai-image-costs/query",{revision:value.revision,start:start.value,end:end.value});};
 }
 $("ai-cost-load")?.addEventListener("click",async()=>{if(!authenticated||aiBusy)return;if(aiDrafts().includes("costs")&&!window.confirm("重新读取将放弃未保存的费用查询配置，继续？"))return;const gen=aiGeneration;aiBusyState(true);try{const value=await api("/api/ai-image-costs");if(gen===aiGeneration&&authenticated)renderImageCosts(value);}catch(e){if(gen===aiGeneration&&authenticated)showError("ai-error",e);}finally{if(gen===aiGeneration)aiBusyState(false);}});
+
+function showImageBudget(form, ledger) {
+ const budget=form.querySelector("#ai-field-image-budget");
+ const usage=form.querySelector("#ai-image-budget-status");
+ const credit=ledger?.credit;
+ budget.disabled=!!credit?.enabled;
+ if(credit?.enabled){
+  form.querySelector('label[for="ai-field-image-budget"]').textContent="原自然月预算（已停用）";
+  usage.textContent=`按确认额度控制 · 最近确认 $${credit.confirmedUSD} · 可用 $${credit.remainingUSD} · 已计入 $${credit.occupiedUSD}（含处理中或未确认 $${credit.pendingUSD||"0.000000"}） · 到期 ${credit.expiresAt}。`+
+   (credit.expired?"已到期，等待确认新额度。":credit.remainingUSD==="0.000000"?"额度已用完，已停止生成。":"不按自然月恢复。");
+  return;
+ }
+ if(!ledger){usage.textContent="读取后显示本月预算。";return;}
+ const measured=ledger.usageRequests?`按用量计价 $${ledger.usageCostUSD}（${ledger.usageRequests} 次）`:"暂无按用量结算的请求";
+ usage.textContent=`${ledger.month}（北京时间）· 预算占用 $${ledger.chargedUSD} · 剩余 $${ledger.remainingUSD} · ${measured} · 已登记 ${ledger.requests} 次 · 未确认或处理中 $${ledger.uncertainUSD}。${ledger.stopped?"已停止生成。":"余额不足单次预留时也会停止。"}`;
+}
+
+function resetImageCredit(){
+ aiBaselines.delete("credit");
+ const form=$("ai-credit-form");
+ if(form){form.replaceChildren();form.hidden=true;}
+}
+
+function renderImageCredit(value){
+ const form=$("ai-credit-form");
+ form.replaceChildren();form.hidden=false;
+ const fields=document.createElement("fieldset"),heading=document.createElement("h2"),note=document.createElement("p");
+ heading.textContent="实际账户额度 · 确认平台余额";
+ note.className="field-help";
+ note.textContent=value.enabled?
+  `当前可用 $${value.remainingUSD} · 最近确认 $${value.confirmedUSD} · 到期 ${value.expiresAt} · 组织累计费用基准 $${value.providerBaselineUSD} · 已采纳累计费用 $${value.providerTotalUSD}。${value.expired?"已到期，请先确认新额度到账。":""}`:
+  "当前使用北京时间自然月预算。确认后改用实际账户额度，所有画图会话共用，跨月不自动恢复。";
+ fields.append(heading,note);
+ // Reflect confirmations immediately, without replacing unrelated drafts or secret inputs.
+ const image=aiBaselines.get("image");
+ if(image && value.enabled){
+  image.image.budget={...image.image.budget,credit:value};
+  showImageBudget(image.form,image.image.budget);
+ }
+ const help=document.createElement("p");
+ help.className="field-help";
+ help.textContent="每次确认都会建立新的额度基准。请核对平台当前剩余余额及同一组织从起始日算起的全部费用。项目绘图费用只包含部分消费，不能作为组织基准。";
+ fields.append(help);
+ const balance=aiInput(fields,"credit-balance","平台当前剩余余额（美元）","number","",0,100000);
+ balance.step="0.000001";
+ const expiry=aiInput(fields,"credit-expiry","未来一年内的到期时间（含时区）","text",value.expiresAt||"");
+ expiry.placeholder="YYYY-MM-DDT00:00:00+08:00";expiry.required=true;
+ const start=aiInput(fields,"credit-start","组织累计费用起始日期（UTC）","date",value.providerStartUTC||"");
+ start.required=true;
+ const total=aiInput(fields,"credit-baseline","本次确认时的组织累计费用（美元）","number","",0,100000);
+ total.step="0.000001";
+ const confirm=aiInput(fields,"credit-confirm","已核对平台剩余余额、到期时间及同一组织的费用基准，确认替换当前额度基准","checkbox",false);
+ confirm.required=true;
+ const save=document.createElement("button"),discard=document.createElement("button");
+ save.type="submit";save.className="primary";save.textContent="确认并使用实际额度";
+ discard.type="button";discard.className="secondary";discard.dataset.aiDiscard="credit";discard.textContent="放弃此表单更改";
+ discard.onclick=()=>discardAIForm("credit");
+ fields.append(save,discard);form.append(fields);
+ rememberAIForm("credit",form);aiBaselines.get("credit").credit=value;
+ form.oninput=renderAIDrafts;form.onchange=renderAIDrafts;
+ form.onsubmit=async event=>{
+  event.preventDefault();
+  if(!authenticated||aiBusy||!confirm.checked)return;
+  const generation=aiGeneration;
+  aiBusyState(true);$("ai-error").hidden=true;
+  try{
+   const result=await api("/api/ai-image-credit",{
+    revision:value.revision,balanceUSD:balance.value,expiresAt:expiry.value.trim(),
+    providerStartUTC:start.value,providerBaselineUSD:total.value,confirm:true
+   });
+   if(generation!==aiGeneration||!authenticated)return;
+   renderImageCredit(result);
+   $("ai-status").textContent="已确认实际额度，下一次画图按新额度检查。";
+  }catch(error){
+   if(generation===aiGeneration&&authenticated)showError("ai-error",error);
+  }finally{if(generation===aiGeneration)aiBusyState(false);}
+ };
+}
+$("ai-credit-load")?.addEventListener("click",async()=>{
+ if(!authenticated||aiBusy)return;
+ if(aiDrafts().includes("credit")&&!window.confirm("重新读取将放弃额度表单未保存的更改，继续？"))return;
+ const generation=aiGeneration;
+ aiBusyState(true);$("ai-error").hidden=true;
+ try{
+  const value=await api("/api/ai-image-credit");
+  if(generation===aiGeneration&&authenticated)renderImageCredit(value);
+ }catch(error){
+  if(generation===aiGeneration&&authenticated)showError("ai-error",error);
+ }finally{if(generation===aiGeneration)aiBusyState(false);}
+});

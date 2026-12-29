@@ -211,6 +211,29 @@ func (s *storage) admin(next *core.Update, backup core.Backup) (out core.Snapsho
 	return out, nil
 }
 
+// A private model/protocol change cannot carry a custom price over to
+// another service. Keep 2.6 planning options only where they still apply.
+func (s *storage) resetServiceOptionsLocked(clearComplexity bool) error {
+	if clearComplexity {
+		settings, err := s.settingsLocked()
+		if err != nil {
+			return err
+		}
+		options, err := optionsFor(settings)
+		if err != nil {
+			return err
+		}
+		if options.Complexity != "" {
+			options.Complexity = ""
+			putOptions(&settings, options)
+			_, err = s.db.Exec("UPDATE render_settings SET customCost=?,options=? WHERE id=1", "", settings.OptionsJSON)
+			return err
+		}
+	}
+	_, err := s.db.Exec("UPDATE render_settings SET customCost=? WHERE id=1", "")
+	return err
+}
+
 // Update one chat field under the same lock used by browser saves.
 func (s *storage) updateField(field, value string) error {
 	s.Lock()
@@ -220,7 +243,7 @@ func (s *storage) updateField(field, value string) error {
 		return err
 	}
 	if (field == "模型名" && value != c.ModelName) || (field == "接口地址" && value != c.APIURL) {
-		if _, err = s.db.Exec("UPDATE render_settings SET customCost = ? WHERE id = 1", ""); err != nil {
+		if err = s.resetServiceOptionsLocked(field == "模型名" && modelFamily(value) != "gpt-image-2.6"); err != nil {
 			return err
 		}
 	}
