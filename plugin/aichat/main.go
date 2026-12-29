@@ -71,6 +71,11 @@ func init() {
 			if ctx.ExtractPlainText() == "" {
 				return false
 			}
+			// Test replies are excluded from the daily tracker. Test inputs must
+			// also stay out of its context and cannot reserve a daily attempt.
+			if !direct && (chat.IsTestEvent(ctx) || addressedElsewhere(ctx)) {
+				return false
+			}
 			if direct {
 				ctx.Block()
 			}
@@ -124,7 +129,7 @@ func init() {
 		if ctx.Event.GroupID != 0 && storage.Proactive() && ctx.State["aichat_direct"] != true {
 			due, turns := proactive.plan(proactiveKey{ctx.Event.SelfID, ctx.Event.GroupID}, time.Now(),
 				time.Duration(storage.ProactiveMinutes())*time.Minute, time.Duration(storage.FollowupMinutes())*time.Minute)
-			if !due && (len(turns) == 0 || !relatedContext(cfg, turns, ctx.ExtractPlainText())) {
+			if (!due && len(turns) == 0) || !relatedContext(cfg, turns, ctx.ExtractPlainText(), due) {
 				return
 			}
 			// Configuration/response switches may have changed while judging.

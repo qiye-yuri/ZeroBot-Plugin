@@ -41,6 +41,21 @@ async function dialogAction(page,accept,action){
   const d=await dialog;assert.equal(d.type(),'confirm');if(accept)await d.accept();else await d.dismiss();await result;
 }
 
+test('proactive controls describe a decision, keep group defaults and stay out of private chats',async t=>{
+  const page=await harness(t);
+  const chat=page.locator('form[data-service="aichatcfg"]');
+  assert.match(await chat.innerText(),/间隔到达后判断是否适合发言/);
+  assert.equal(await chat.locator('#ai-field-proactive-aichatcfg').isChecked(),false);
+  assert.equal(await chat.locator('#ai-field-proactiveMinutes-aichatcfg').inputValue(),'10');
+  assert.equal(await chat.locator('#ai-field-followupMinutes-aichatcfg').inputValue(),'2');
+  await chat.locator('#ai-field-proactive-aichatcfg').check();
+  await dialogAction(page,true,()=>page.locator('#discard-ai-aichatcfg').click());
+  assert.equal(await chat.locator('#ai-field-proactive-aichatcfg').isChecked(),false);
+  await page.evaluate(()=>renderAIGroups(aiState.groups.map(g=>({...g,groupId:'',privateId:'123456789'}))));
+  assert.equal(await page.locator('#ai-field-proactive-aichatcfg').count(),0);
+  assert.equal(await page.evaluate(()=>requests.length),0);
+});
+
 test('save a persona card, preview its contents and confirm the destination group',async t=>{
   const page=await harness(t);
   const scope={botId:'12345678',id:'101',type:'group',mode:'inherit',character:'喜欢解谜',sex:'',revision:'a'.repeat(64),cards:[]};

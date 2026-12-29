@@ -197,7 +197,7 @@ function renderAIGroups(groups, onlyService="") {
       voice=aiInput(fields,"voice-"+suffix,"尝试使用 QQ AI 语音输出","checkbox",value.voiceOutput);
       at=aiInput(fields,"at-"+suffix,"响应 @ 消息","checkbox",value.respondAt);
       if (!value.privateId) {
-        proactive=aiInput(fields,"proactive-"+suffix,"主动接话：有新消息时按间隔接话，相关话题可续聊","checkbox",value.proactive);
+        proactive=aiInput(fields,"proactive-"+suffix,"主动接话：间隔到达后判断是否适合发言，相关话题可续聊","checkbox",value.proactive);
         proactiveMinutes=aiInput(fields,"proactiveMinutes-"+suffix,"主动接话最小间隔（分钟，默认10）","number",value.proactiveMinutes ?? 10,1,1440);
         followupMinutes=aiInput(fields,"followupMinutes-"+suffix,"相关话题续聊窗口（分钟，默认2）","number",value.followupMinutes ?? 2,1,30);
         const hint=document.createElement("p");hint.textContent="开启后替代非@随机概率：提及机器人立即响应；忽略机器人自己的消息；无新消息不发言。相关性判断会调用聊天模型。";fields.append(hint);

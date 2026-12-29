@@ -56,6 +56,67 @@ func TestProactiveIntervalFollowupIsolationAndRetry(t *testing.T) {
 	}
 }
 
+func TestProactiveDueContextExpiresAndIsCopied(t *testing.T) {
+	const interval, window = 10 * time.Minute, 2 * time.Minute
+	now := time.Unix(10000, 0)
+	p := proactiveTracker{groups: map[proactiveKey]*proactiveState{}}
+	for i, elapsed := range []time.Duration{interval, interval + window, interval + window + time.Nanosecond} {
+		key := proactiveKey{1, int64(101 + i)}
+		p.delivered(key, now, "聊猫", "猫很可爱")
+		due, turns := p.plan(key, now.Add(elapsed), interval, window)
+		if !due {
+			t.Fatalf("expected a due decision at %v", elapsed)
+		}
+		if elapsed > interval+window {
+			if len(turns) != 0 {
+				t.Fatal("expired context reached the next decision")
+			}
+			continue
+		}
+		if len(turns) != 2 || turns[0] != "用户：聊猫" || turns[1] != "机器人：猫很可爱" {
+			t.Fatalf("missing recent conversation at %v", elapsed)
+		}
+		turns[0] = "changed"
+		if p.groups[key].turns[0].input != "用户：聊猫" {
+			t.Fatal("decision received a mutable reference to stored history")
+		}
+	}
+}
+
+func TestProactiveFreshReplyDoesNotReviveExpiredTurns(t *testing.T) {
+	const interval, window = 10 * time.Minute, 2 * time.Minute
+	p := proactiveTracker{groups: map[proactiveKey]*proactiveState{}}
+	key := proactiveKey{1, 101}
+	now := time.Unix(10000, 0)
+	p.delivered(key, now.Add(-time.Hour), "旧话题", "旧回复")
+	p.delivered(key, now, "新话题", "新回复")
+	for _, elapsed := range []time.Duration{time.Second, interval} {
+		due, turns := p.plan(key, now.Add(elapsed), interval, window)
+		if due != (elapsed == interval) || len(turns) != 2 || turns[0] != "用户：新话题" || turns[1] != "机器人：新回复" {
+			t.Errorf("unexpected context after %v: %v", elapsed, turns)
+		}
+	}
+}
+
+func TestProactiveDueDecisionThrottlesOverlappingFollowup(t *testing.T) {
+	p := proactiveTracker{groups: map[proactiveKey]*proactiveState{}}
+	key := proactiveKey{1, 101}
+	now := time.Unix(10000, 0)
+	p.delivered(key, now, "聊猫", "猫很可爱")
+	plan := func(delay time.Duration) (bool, []string) {
+		return p.plan(key, now.Add(time.Minute+delay), time.Minute, 2*time.Minute)
+	}
+	if due, turns := plan(0); !due || len(turns) != 2 {
+		t.Fatal("due decision should take priority over the follow-up window")
+	}
+	if due, turns := plan(5*time.Second - time.Nanosecond); due || len(turns) != 0 {
+		t.Fatal("repeated check within five seconds")
+	}
+	if due, turns := plan(5 * time.Second); due || len(turns) != 2 {
+		t.Fatal("an open follow-up window should allow a relevance check after five seconds")
+	}
+}
+
 func TestProactiveSettingsDoNotOverlapLegacyFlags(t *testing.T) {
 	s := ctxext.Storage(0).Set(100, chat.BitmapRate).Set(81, chat.BitmapTemp).Set(1, chat.BitmapNagt)
 	s = s.Set(1, chat.BitmapProactive).Set(1440, chat.BitmapProactiveMinutes).Set(30, chat.BitmapFollowupMinutes)
@@ -93,8 +154,10 @@ func TestProactiveRelatedClassifierFailsClosed(t *testing.T) {
 			}))
 			defer server.Close()
 			cfg := chat.AgentConfig{API: server.URL, ModelName: "test", Key: "test-key"}
-			if got := relatedWithClient(cfg, []string{"聊猫", "猫很可爱"}, "它吃什么", server.Client()); got != tc.want {
-				t.Fatalf("got %v want %v", got, tc.want)
+			for _, due := range []bool{true, false} {
+				if got := relatedWithClient(cfg, []string{"聊猫", "猫很可爱"}, "它吃什么", due, server.Client()); got != tc.want {
+					t.Fatalf("got %v want %v", got, tc.want)
+				}
 			}
 		})
 	}
@@ -108,15 +171,23 @@ func TestProactiveMentions(t *testing.T) {
 		msg    message.Message
 		direct bool
 		want   bool
+		other  bool
 	}{
-		{message.Message{message.Text("测试机器人你怎么看")}, false, true},
-		{message.Message{message.At(123), message.Text("你好")}, false, true},
-		{message.Message{message.At(456), message.Text("你好")}, false, false},
-		{message.Message{message.Text("不相关的闲聊")}, true, true},
+		{message.Message{message.Text("测试机器人你怎么看")}, false, true, false},
+		{message.Message{message.At(123), message.Text("你好")}, false, true, false},
+		{message.Message{message.At(456), message.Text("你好")}, false, false, true},
+		{message.Message{message.Text("你好"), message.At(456)}, false, false, true},
+		{message.Message{message.At(456), message.At(123), message.Text("大家好")}, false, true, true},
+		{message.Message{message.At(456), message.Text("测试机器人你怎么看")}, false, true, true},
+		{message.Message{{Type: "at", Data: map[string]string{"qq": "all"}}, message.Text("大家好")}, false, false, false},
+		{message.Message{message.Text("不相关的闲聊")}, true, true, false},
 	} {
 		ctx := &zero.Ctx{Event: &zero.Event{SelfID: 123, UserID: 456, IsToMe: tc.direct, Message: tc.msg}}
 		if mentioned(ctx) != tc.want {
 			t.Fatal("mention detection mismatch")
+		}
+		if got := addressedElsewhere(ctx); got != tc.other {
+			t.Fatal("wrong addressee")
 		}
 	}
 }
@@ -144,7 +215,7 @@ func TestProactiveAgentDeliveryWithNumericGroupAndMixedSegments(t *testing.T) {
 	s := proactive.groups[key]
 	delete(proactive.groups, key)
 	proactive.mu.Unlock()
-	if s == nil || len(s.turns) != 2 || !strings.Contains(s.turns[1], "猫很可爱") {
+	if s == nil || len(s.turns) != 1 || !strings.Contains(s.turns[0].output, "猫很可爱") {
 		t.Fatal("numeric Agent group or mixed message lost")
 	}
 	if sameProactiveGroup(float64(627361951), key[1]) || sameProactiveGroup("bad", key[1]) {
