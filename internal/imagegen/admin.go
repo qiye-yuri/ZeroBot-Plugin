@@ -17,6 +17,8 @@ type BudgetStatus struct {
 	Stopped       bool          `json:"stopped"`
 }
 type GenerationOptions struct {
+	FrameCount          int    `json:"frameCount,omitempty"`
+	FrameDurationMS     int    `json:"frameDurationMS,omitempty"`
 	Complexity          string `json:"complexity,omitempty"`
 	ReferenceReserveUSD string `json:"referenceReserveUSD"`
 	Background          string `json:"background"`

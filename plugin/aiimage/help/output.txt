@@ -2,7 +2,7 @@ AI画图帮助 · 输出、张数与审核
 
 --background=auto / opaque / transparent
 自动 / 不透明 / 透明背景。透明背景必须配PNG或WebP。
---format=png / jpeg / webp
+--format=png / jpeg / webp / gif（GIF仅2.6）
 输出文件格式；JPEG值写jpeg，不写jpg。
 --compression=80
 值可填0–100的整数。只对JPEG/WebP发送；PNG忽略该值。
@@ -20,4 +20,5 @@ AI画图 --background=opaque --format=jpeg --compression=90 海边风景
 审核：
 AI画图 --moderation=auto 水彩风格的花束
 
-transparent不能配jpeg；无效组合会在请求前拒绝。QQ可能重新编码图片，不保证保留API原始格式或透明度。
+透明背景不能配 JPEG 或 GIF。无效组合会在请求前拒绝。QQ可能重新编码图片，不保证保留API原始格式或透明度。
+2.6 的 GIF 用 --n 指定动图份数。发送 AI画图帮助 动图 查看帧数和时长设置。SVG 及专用 markup 上传尚未开放。

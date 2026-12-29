@@ -90,9 +90,6 @@ func (s *storage) admin(next *core.Update, backup core.Backup) (out core.Snapsho
 		if next.Size != "" {
 			updatedSettings.Size = normalizeSize(next.Size)
 		}
-		if !validQuality(updatedSettings.Quality) || !validSize(updatedSettings.Size) {
-			return out, fmt.Errorf("请选择支持的质量与合法尺寸")
-		}
 		if next.MonthlyBudgetUSD != "" {
 			amount, e := parseDollars(next.MonthlyBudgetUSD, 100000*usd)
 			if e != nil {
@@ -126,6 +123,11 @@ func (s *storage) admin(next *core.Update, backup core.Backup) (out core.Snapsho
 		updated.ModelName = model
 		if err := validateOptions(updated, next.Mode, updatedSettings); err != nil {
 			return out, err
+		}
+		if next.Options != nil && next.Options.Format == "gif" {
+			options, _ := optionsFor(updatedSettings)
+			options.FrameCount, options.FrameDurationMS = gifOptions(options)
+			putOptions(&updatedSettings, options)
 		}
 		switch next.Key.Action {
 		case "keep":
@@ -212,9 +214,9 @@ func (s *storage) admin(next *core.Update, backup core.Backup) (out core.Snapsho
 }
 
 // A private model/protocol change cannot carry a custom price over to
-// another service. Keep 2.6 planning options only where they still apply.
-func (s *storage) resetServiceOptionsLocked(clearComplexity bool) error {
-	if clearComplexity {
+// another service. Clear 2.6-specific options when changing to an incompatible model.
+func (s *storage) resetServiceOptionsLocked(clearImage26 bool) error {
+	if clearImage26 {
 		settings, err := s.settingsLocked()
 		if err != nil {
 			return err
@@ -223,10 +225,17 @@ func (s *storage) resetServiceOptionsLocked(clearComplexity bool) error {
 		if err != nil {
 			return err
 		}
-		if options.Complexity != "" {
+		if options.Complexity != "" || options.Format == "gif" {
 			options.Complexity = ""
+			if options.Format == "gif" {
+				options.Format = "png"
+				options.FrameCount, options.FrameDurationMS = 0, 0
+				if settings.Size == "auto" || !validSize(settings.Size) {
+					settings.Size = defaultSettings().Size
+				}
+			}
 			putOptions(&settings, options)
-			_, err = s.db.Exec("UPDATE render_settings SET customCost=?,options=? WHERE id=1", "", settings.OptionsJSON)
+			_, err = s.db.Exec("UPDATE render_settings SET customCost=?,options=?,size=? WHERE id=1", "", settings.OptionsJSON, settings.Size)
 			return err
 		}
 	}

@@ -48,27 +48,42 @@ func normalizeSize(size string) string {
 	return size
 }
 
-var dimensionsRE = regexp.MustCompile(`^([1-9][0-9]{2,3})x([1-9][0-9]{2,3})$`)
+var dimensionsRE = regexp.MustCompile(`^([1-9][0-9]{1,3})x([1-9][0-9]{1,3})$`)
 
-func dimensions(size string) (int64, int64, error) {
+func frameDimensions(size string) (int64, int64, error) {
 	m := dimensionsRE.FindStringSubmatch(size)
 	if m == nil {
 		return 0, 0, fmt.Errorf("尺寸格式须为宽x高")
 	}
 	w, _ := strconv.ParseInt(m[1], 10, 64)
 	h, _ := strconv.ParseInt(m[2], 10, 64)
-	if w > 3840 || h > 3840 || w%16 != 0 || h%16 != 0 || w*h < 655360 || w*h > 8294400 || w > 3*h || h > 3*w {
-		return 0, 0, fmt.Errorf("尺寸须为16的倍数、单边不超过3840、比例不超过3:1、总像素655360至8294400；4K横图用3840x2160")
+	if !validCanvas(w, h) {
+		return 0, 0, fmt.Errorf("尺寸须为16的倍数、单边不超过3840、比例不超过3:1")
 	}
 	return w, h, nil
 }
-func validateOptions(c imageConfig, mode string, v renderSettings) error {
-	if !validQuality(v.Quality) || !validSize(v.Size) {
-		return fmt.Errorf("质量或尺寸不受支持")
+func validCanvas(w, h int64) bool {
+	return w >= 16 && h >= 16 && w <= 3840 && h <= 3840 && w%16 == 0 && h%16 == 0 && w <= 3*h && h <= 3*w
+}
+
+func dimensions(size string) (int64, int64, error) {
+	w, h, err := frameDimensions(size)
+	if err != nil {
+		return 0, 0, err
 	}
+	if w*h < 655360 || w*h > 8294400 {
+		return 0, 0, fmt.Errorf("静态图总像素须为655360至8294400；4K横图用3840x2160")
+	}
+	return w, h, nil
+}
+
+func validateOptions(c imageConfig, mode string, v renderSettings) error {
 	o, err := optionsFor(v)
 	if err != nil {
 		return err
+	}
+	if !validQuality(v.Quality) || !validRenderSize(v.Size, o.Format) {
+		return fmt.Errorf("质量或尺寸不受支持")
 	}
 	if amount, e := parseDollars(o.ReferenceReserveUSD, 100*usd); e != nil || amount < 10000 {
 		return fmt.Errorf("每张参考图额外预留须为0.01–100美元")
@@ -76,11 +91,11 @@ func validateOptions(c imageConfig, mode string, v renderSettings) error {
 	if o.Background != "auto" && o.Background != "opaque" && o.Background != "transparent" {
 		return fmt.Errorf("背景须为auto、opaque或transparent")
 	}
-	if o.Format != "png" && o.Format != "jpeg" && o.Format != "webp" {
-		return fmt.Errorf("输出格式须为png、jpeg或webp")
+	if o.Format != "png" && o.Format != "jpeg" && o.Format != "webp" && o.Format != "gif" {
+		return fmt.Errorf("输出格式须为png、jpeg、webp或gif")
 	}
-	if o.Background == "transparent" && o.Format == "jpeg" {
-		return fmt.Errorf("透明背景不支持JPEG，请选PNG或WebP")
+	if o.Background == "transparent" && (o.Format == "jpeg" || o.Format == "gif") {
+		return fmt.Errorf("透明背景仅支持PNG或WebP")
 	}
 	if o.Compression < 0 || o.Compression > 100 || o.Count < 1 || o.Count > 10 || o.PartialImages < 0 || o.PartialImages > 3 {
 		return fmt.Errorf("压缩率须为0–100，图片张数1–10，预览张数0–3")
@@ -102,6 +117,9 @@ func validateOptions(c imageConfig, mode string, v renderSettings) error {
 		if e != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") || (u.Scheme != "http" && u.Scheme != "https" && u.Scheme != "socks5" && u.Scheme != "socks5h") {
 			return fmt.Errorf("代理须为不含账号密码的HTTP/HTTPS/SOCKS5地址")
 		}
+	}
+	if err := validateGIF(c, mode, v, o); err != nil {
+		return err
 	}
 	family := modelFamily(c.ModelName)
 	if o.Complexity != "" {
@@ -136,6 +154,7 @@ func parseImageOptions(prompt string, v renderSettings) (string, renderSettings,
 	if err != nil {
 		return "", v, err
 	}
+	originalFormat := o.Format
 	seen := map[string]bool{}
 	var parseErr error
 	clean := imageArgumentsRE.ReplaceAllStringFunc(prompt, func(s string) string {
@@ -166,6 +185,16 @@ func parseImageOptions(prompt string, v renderSettings) (string, renderSettings,
 			o.Compression = integer()
 		case "n":
 			o.Count = integer()
+		case "frame-count":
+			o.FrameCount = integer()
+			if o.FrameCount < 2 || o.FrameCount > maxGIFFrames {
+				parseErr = fmt.Errorf("帧数须为2–16")
+			}
+		case "frame-duration-ms":
+			o.FrameDurationMS = integer()
+			if o.FrameDurationMS < 20 || o.FrameDurationMS > 2000 {
+				parseErr = fmt.Errorf("帧时长须为20–2000毫秒")
+			}
 		case "complexity":
 			o.Complexity = value
 		case "moderation":
@@ -189,7 +218,33 @@ func parseImageOptions(prompt string, v renderSettings) (string, renderSettings,
 	if clean == "" || len(clean) > 32000 {
 		return "", v, fmt.Errorf("请填写图片描述（最多32000字节）")
 	}
-	if !validSize(v.Size) || !validQuality(v.Quality) {
+	if o.Format == "gif" {
+		if !seen["stream"] {
+			o.Stream = false
+		}
+		if !seen["partial-images"] {
+			o.PartialImages = 0
+		}
+		o.Compression = 100
+		if !seen["size"] && originalFormat != "gif" {
+			v.Size = "auto"
+		}
+		if seen["compression"] {
+			return "", v, fmt.Errorf("GIF不支持--compression")
+		}
+	}
+	if o.Format != "gif" && originalFormat == "gif" {
+		if !seen["size"] && !validSize(v.Size) {
+			v.Size = "auto"
+		}
+		if !seen["frame-count"] {
+			o.FrameCount = 0
+		}
+		if !seen["frame-duration-ms"] {
+			o.FrameDurationMS = 0
+		}
+	}
+	if !validRenderSize(v.Size, o.Format) || !validQuality(v.Quality) {
 		return "", v, fmt.Errorf("不支持的尺寸或质量，请检查--size与--quality")
 	}
 	putOptions(&v, o)

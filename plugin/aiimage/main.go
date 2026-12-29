@@ -22,7 +22,7 @@ func init() {
 	en := control.AutoRegister(&ctrl.Options[*zero.Ctx]{
 		DisableOnDefault: false,
 		Extra:            control.ExtraFromString("aiimage"), Brief: "AI画图",
-		Help:              "- 设置AI画图接口类型 openai或siliconflow\n- 设置AI画图密钥xxx\n- 清除AI画图密钥\n- 设置AI画图接口地址 完整生成接口URL\n- 设置AI画图模型名 模型ID\n- 查看AI画图配置\n- AI画图 [--size=4k] [--quality=max] [--n=2] 描述\n- AI画图帮助（参数/尺寸/质量/输出/流式/配置/预算/参考图/示例/全部）",
+		Help:              "- 设置AI画图接口类型 openai或siliconflow\n- 设置AI画图密钥xxx\n- 清除AI画图密钥\n- 设置AI画图接口地址 完整生成接口URL\n- 设置AI画图模型名 模型ID\n- 查看AI画图配置\n- AI画图 [--size=4k] [--quality=max] [--n=2] 描述\n- AI画图帮助（参数/尺寸/质量/输出/流式/配置/预算）\n- AI画图帮助 参考图 / 动图 / 示例 / 全部",
 		PrivateDataFolder: "aiimage",
 	})
 	core.RuntimeAdmin = func(next *core.Update, backup core.Backup) (core.Snapshot, error) {
@@ -146,12 +146,20 @@ func init() {
 				ctx.SendChain(message.Text("画图未开始: ", e))
 				return
 			}
-			cutoff := int64(0)
-			hasReply := false
+			hasReply, hasImage := false, false
 			for _, seg := range ctx.Event.Message {
-
 				hasReply = hasReply || seg.Type == "reply"
+				hasImage = hasImage || seg.Type == "image"
 			}
+			// Reject GIF references before retrieving a quoted message or downloading an image.
+			// reserve checks the final settings again under the ledger lock.
+			if hasReply || hasImage {
+				if err := sdb.checkReferenceFormat(prompt); err != nil {
+					ctx.SendChain(message.Text("画图未开始: ", err))
+					return
+				}
+			}
+			cutoff := int64(0)
 			if hasReply {
 				var err error
 				cutoff, err = chat.TestIsolationCutoff(ctx.Event.SelfID)
@@ -227,7 +235,14 @@ func init() {
 				ctx.SendChain(message.Text("画图失败: ", err, "；本次预算预留保留，避免远端已收费却重复放行。"))
 				return
 			}
-			msg := message.Message{message.Text("图片生成完成\n模型: ", cfg.ModelName, "\n质量: ", settings.Quality, "\n尺寸: ", settings.Size, "\n参考图: ", len(references), "张\n最终图片: ", len(images), "张\n", accountNote)}
+			title := "图片生成完成"
+			if len(observation.GIFs) > 0 {
+				title = "GIF动图生成完成"
+				for i, info := range observation.GIFs {
+					accountNote += fmt.Sprintf("\n动画%d：%d×%d · %d帧 · 单轮%.2f秒", i+1, info.Width, info.Height, info.Frames, float64(info.DurationMS)/1000)
+				}
+			}
+			msg := message.Message{message.Text(title+"\n模型: ", cfg.ModelName, "\n质量: ", settings.Quality, "\n尺寸: ", settings.Size, "\n参考图: ", len(references), "张\n最终图片: ", len(images), "张\n", accountNote)}
 			for _, img := range images {
 				msg = append(msg, message.Image(img))
 			}

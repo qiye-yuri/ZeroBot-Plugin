@@ -23,7 +23,7 @@ AI画图 --complexity=low --quality=high 只把背景换成蓝色，保留人物
 
 `complexity` 控制生成前的规划程度。局部改动可选 `low`，一般场景用 `medium`，复杂排版和多物体关系可选 `high`。`quality` 单独控制渲染质量。命令省略复杂度时沿用后台设置，后台也留空时不发送此字段，官方 2.6 模型默认为 `high`。详见 [OpenAI 绘图指南](https://developers.openai.com/api/docs/guides/image-generation#gpt-image-26)。
 
-后台切换到不支持复杂度的模型或协议时，会清空并停用该选项。主人私聊切换到不支持的模型或协议也会清掉原复杂度，两款 2.6 模型间用私聊切换会保留原值。2.5 等旧模型不能使用 `--complexity`，参数不兼容时会在预留和请求前停止。本批支持 PNG、JPEG 和 WebP。更多用法见[可选项](aiimage-options.md)、[参考图](aiimage-reference.md)和[QQ 帮助](aiimage-qq-help.md)。
+后台切换到不支持复杂度的模型或协议时，会清空并停用该选项。主人私聊切换到不支持的模型或协议也会清掉原复杂度，两款 2.6 模型间用私聊切换会保留原值。2.5 等旧模型不能使用 `--complexity`，参数不兼容时会在预留和请求前停止。静态图支持 PNG、JPEG 和 WebP。使用 `--format=gif` 可以纯文字生成[动图](aiimage-gif.md)，帧数、像素限制和预算另见动图说明。更多用法见[可选项](aiimage-options.md)、[参考图](aiimage-reference.md)和[QQ 帮助](aiimage-qq-help.md)。
 
 ## 预留与结算
 

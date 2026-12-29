@@ -50,6 +50,11 @@ func generateImageObserved(client *http.Client, cfg imageConfig, mode, prompt st
 		if o.Format == "jpeg" || o.Format == "webp" {
 			payload["output_compression"] = o.Compression
 		}
+		if o.Format == "gif" {
+			frames, delay := gifOptions(o)
+			payload["frame_count"] = frames
+			payload["frame_duration_ms"] = delay
+		}
 		if o.Stream {
 			payload["stream"] = true
 			payload["partial_images"] = o.PartialImages
@@ -150,14 +155,41 @@ func generateImageObserved(client *http.Client, cfg imageConfig, mode, prompt st
 		return nil, fmt.Errorf("接口返回图片数超过请求张数")
 	}
 	images := make([]string, 0, len(items))
+	var gifPixels int64
 	for _, item := range items {
-		img, err := decodeImageItem(item)
+		var img string
+		var err error
+		if o.Format == "gif" {
+			frames, _ := gifOptions(o)
+			var info gifInfo
+			img, info, err = decodeGIFItem(item, frames)
+			if err == nil {
+				if v.Size != "auto" {
+					w, h, _ := frameDimensions(v.Size)
+					if int64(info.Width) != w || int64(info.Height) != h {
+						return nil, fmt.Errorf("返回GIF尺寸与请求不一致")
+					}
+				}
+				gifPixels += int64(info.Width) * int64(info.Height) * int64(info.Frames)
+				if gifPixels > maxGIFPixels {
+					return nil, fmt.Errorf("返回GIF总像素超过bot限制")
+				}
+				if observation != nil {
+					observation.GIFs = append(observation.GIFs, info)
+				}
+			}
+		} else {
+			img, err = decodeImageItem(item)
+		}
 		if err != nil {
 			return nil, err
 		}
 		if img != "" {
 			images = append(images, img)
 		}
+	}
+	if o.Format == "gif" && len(images) != o.Count {
+		return nil, fmt.Errorf("返回GIF份数与请求不一致")
 	}
 	if len(images) == 0 {
 		return nil, fmt.Errorf("接口未返回可发送的图片（需要data[].b64_json或图片URL）")

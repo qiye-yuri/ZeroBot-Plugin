@@ -1,6 +1,7 @@
 package aiimage
 
 import (
+	"os"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -19,7 +20,7 @@ func TestImageHelpRoutesBeforeGeneration(t *testing.T) {
 		}
 	}
 	pages, ok := imageHelp("帮助 全部")
-	if !ok || len(pages) != 10 {
+	if !ok || len(pages) != 11 {
 		t.Fatal(len(pages), ok)
 	}
 	for _, page := range pages {
@@ -44,6 +45,27 @@ func TestCloudHelpExplainsComplexityAndCredit(t *testing.T) {
 			if !strings.Contains(pages[0], word) {
 				t.Fatal(topic, word)
 			}
+		}
+	}
+}
+
+func TestGIFHelpMatchesPublishedPages(t *testing.T) {
+	for _, topic := range []string{"动图", "gif", "GIF"} {
+		pages, ok := imageHelp("帮助 " + topic)
+		if !ok || len(pages) != 1 || !strings.Contains(pages[0], "2–16 帧") || !strings.Contains(pages[0], "--frame-duration-ms=200") {
+			t.Fatal("missing GIF help", topic)
+		}
+	}
+	raw, err := os.ReadFile("../../docs/local-admin/aiimage-qq-help.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	normalize := func(s string) string { return strings.ReplaceAll(s, "\r\n", "\n") }
+	doc := normalize(string(raw))
+	pages, _ := imageHelp("帮助 全部")
+	for _, page := range pages {
+		if !strings.Contains(doc, "```text\n"+normalize(page)+"\n```") {
+			t.Errorf("published help differs from %q", strings.Split(page, "\n")[0])
 		}
 	}
 }

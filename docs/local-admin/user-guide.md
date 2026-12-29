@@ -665,6 +665,8 @@ AI费用风险提示支持[调整本页提示阈值](model-request-statistics.md
 
 后台支持 2K/4K 等合法尺寸。可用 `--size=4k`、`--quality=max`、`--n=2` 覆盖单次请求。[GPT Image 2.6](aiimage-26.md) 可另外用 `--complexity=low` 调整规划复杂度。完整选项见[画图可选项](aiimage-options.md)。
 
+要生成动图，可发送 `AI画图 --format=gif 一颗蓝色小球原地弹跳`。仅限已开通 GIF 的 2.6 模型，单独发送文字。帧数、时长和限制见[动图指南](aiimage-gif.md)。
+
 画图QQ帮助入口：AI画图帮助；完整版本：AI画图帮助 全部；单页如AI画图帮助 尺寸、AI画图帮助 流式。普通用户可查，未配置/预算耗尽仍可查看，帮助不调用模型。见[QQ帮助文档](aiimage-qq-help.md)。
 
 AI画图附图：把图片和AI画图命令放在同一条消息中，绘图模型会收到原始图片输入。QQ可查AI画图帮助 参考图；读取失败不退回纯文字生成，引用历史图片暂不自动读取。见[参考图用法](aiimage-reference.md)。
@@ -681,6 +683,7 @@ AI画图附图：把图片和AI画图命令放在同一条消息中，绘图模�
 - [链接阅读](link-reading.md)
 - [深度搜索](deep-search.md)
 - [GPT Image 2.6 静态画图](aiimage-26.md)
+- [GIF 动图生成、帧数与预算](aiimage-gif.md)
 - [绘图用量、额度和服务商费用](aiimage-usage-costs.md)
 - [本批接口整合交付](interface-refactor-delivery.md)
 

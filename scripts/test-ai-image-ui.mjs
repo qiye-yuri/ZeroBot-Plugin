@@ -185,3 +185,74 @@ test('2.6 complexity is independent of quality and omitted for older models',asy
  await idle(page);
  assert.equal(await page.evaluate(()=>'complexity' in requests[1].body.options),false);
 });
+
+test('GIF controls submit animation settings only for GIF and keep credit mode independent',async t=>{
+ const page=await fixture(t);
+ const format=page.locator('#ai-image-format');
+ const frames=page.locator('#ai-field-image-frame-count');
+ const duration=page.locator('#ai-field-image-frame-duration');
+ const stream=page.locator('#ai-field-image-stream');
+ const saved={...settings,model:'gpt-image-2.6-sunburst',
+  budget:{...settings.budget,credit:{enabled:true,remainingUSD:'1.00',confirmedUSD:'1.00'}},
+  options:{format:'png',stream:true,partialImages:2,background:'transparent'}};
+ assert.equal(await format.locator('option[value="gif"]').isDisabled(),true);
+ await page.evaluate(v=>renderAIImage(v),saved);
+ assert.equal(await frames.isVisible(),false);
+ await format.selectOption('gif');
+ assert.equal(await page.locator('#ai-image-size').inputValue(),'auto');
+ assert.equal(await page.locator('#ai-image-background').inputValue(),'auto');
+ assert.equal(await stream.isDisabled(),true);
+ assert.equal(await stream.isChecked(),false);
+ assert.equal(await page.locator('#ai-field-image-compression').isDisabled(),true);
+ assert.equal(await frames.inputValue(),'9');
+ assert.equal(await duration.inputValue(),'200');
+ await frames.fill('17');
+ assert.equal(await frames.evaluate(el=>el.checkValidity()),false);
+ await frames.fill('4');
+ await duration.fill('205');
+ assert.equal(await duration.evaluate(el=>el.checkValidity()),true);
+ await reply(page,{...saved,size:'auto',options:{format:'gif',frameCount:4,frameDurationMS:210}});
+ await page.locator('#ai-image-form button[type=submit]').click();
+ await idle(page);
+ const body=await page.evaluate(()=>requests.at(-1).body);
+ assert.equal(body.options.frameCount,4);
+ assert.equal(body.options.frameDurationMS,205);
+ assert.equal(body.options.stream,false);
+ assert.equal(body.options.partialImages,0);
+ assert.equal(body.size,'auto');
+ assert.equal('monthlyBudgetUSD' in body,false);
+ assert.equal(await duration.inputValue(),'210');
+ await format.selectOption('png');
+ assert.equal(await frames.isDisabled(),true);
+ assert.equal(await duration.isVisible(),false);
+ await reply(page,saved);
+ await page.locator('#ai-image-form button[type=submit]').click();
+ await idle(page);
+ const still=await page.evaluate(()=>requests.at(-1).body.options);
+ assert.equal(still.format,'png');
+ assert.equal('frameCount' in still,false);
+ assert.equal('frameDurationMS' in still,false);
+});
+
+test('GIF configuration keeps its stored size and blocks unsupported model changes',async t=>{
+ const page=await fixture(t);
+ await page.evaluate(v=>renderAIImage(v),{...settings,model:'gpt-image-2.6-flare',size:'512x512',options:{format:'gif',frameCount:12,frameDurationMS:100}});
+ const format=page.locator('#ai-image-format');
+ assert.equal(await page.locator('#ai-field-image-size-custom').inputValue(),'512x512');
+ assert.equal(await page.locator('#ai-field-image-frame-count').inputValue(),'12');
+ await page.locator('#ai-field-image-model').fill('gpt-image-2.5-flare');
+ assert.equal(await format.evaluate(el=>el.checkValidity()),false);
+ await format.selectOption('png');
+ assert.equal(await format.evaluate(el=>el.checkValidity()),true);
+ assert.equal(await page.locator('#ai-image-size').inputValue(),'auto');
+ await page.locator('#ai-field-image-model').fill('gpt-image-2.6-flare');
+ await format.selectOption('gif');
+ await page.selectOption('#ai-image-size','custom');
+ await page.locator('#ai-field-image-size-custom').fill('960x960');
+ await format.selectOption('webp');
+ assert.equal(await page.locator('#ai-image-size').inputValue(),'custom');
+ await format.selectOption('gif');
+ await page.selectOption('#ai-image-mode','siliconflow');
+ assert.equal(await format.evaluate(el=>el.checkValidity()),false);
+ assert.deepEqual(await page.evaluate(()=>requests),[]);
+});
