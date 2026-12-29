@@ -7,8 +7,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/tidwall/gjson"
-
 	zero "github.com/wdvxdr1123/ZeroBot"
 	"github.com/wdvxdr1123/ZeroBot/extension/single"
 	"github.com/wdvxdr1123/ZeroBot/message"
@@ -38,9 +36,11 @@ var (
 )
 
 func init() {
+	// Match before the permission check so a denied command cannot fall through to random chat.
+	en.OnFullMatch("写群日记", zero.OnlyGroup, chat.EnsureConfig).SetBlock(true).Handle(writeGroupDiary)
 	// 添加群聊总结功能
-	en.OnRegex(`^群聊总结\s?(\d*)$`, chat.EnsureConfig, zero.OnlyGroup, zero.AdminPermission).SetBlock(true).Handle(func(ctx *zero.Ctx) {
-		if !allowRequest(ctx) {
+	en.OnRegex(`^群聊总结\s?(\d*)$`, zero.OnlyGroup, chat.EnsureConfig).SetBlock(true).Handle(func(ctx *zero.Ctx) {
+		if !zero.AdminPermission(ctx) || !allowRequest(ctx) {
 			return
 		}
 		task := replystats.Default.Begin(ctx, replystats.GPT)
@@ -64,39 +64,18 @@ func init() {
 			return
 		}
 
-		var messages []string
-		testRun, _ := ctx.State[chat.StateKeyTestRun].(string)
-		testIDs, scopeErr := chat.TestMessageIDs(ctx.Event.SelfID, gid, testRun)
-		cutoff, cutoffErr := chat.TestIsolationCutoff(ctx.Event.SelfID)
-		if cutoffErr != nil {
-			scopeErr = cutoffErr
-		}
-		if scopeErr != nil {
+		history, err := readGroupHistory(ctx, p)
+		if err != nil {
 			task.Fail()
-			ctx.SendChain(message.Text("ERROR: 测试隔离状态不可用，未提交群聊总结"))
+			ctx.SendChain(message.Text(err.Error()))
 			return
 		}
-
-		h := ctx.GetGroupMessageHistory(gid, 0, p, false)
-		h.Get("messages").ForEach(func(_, msgObj gjson.Result) bool {
-			isTest := testIDs[msgObj.Get("message_id").String()]
-			old := cutoff > 0 && msgObj.Get("time").Int() <= cutoff
-			if testRun == "" && old {
-				return true
+		var messages []string
+		for _, msg := range history.rows {
+			if speaker, text := history.text(msg); text != "" {
+				messages = append(messages, speaker+": "+text)
 			}
-			if testRun == "historical" && old {
-				isTest = true
-			}
-			if (testRun == "" && isTest) || (testRun != "" && !isTest) {
-				return true
-			}
-			nickname := msgObj.Get("sender.nickname").Str
-			text := strings.TrimSpace(message.ParseMessageFromString(msgObj.Get("raw_message").Str).ExtractPlainText())
-			if text != "" {
-				messages = append(messages, nickname+": "+text)
-			}
-			return true
-		})
+		}
 
 		if len(messages) == 0 {
 			task.Fail()
@@ -126,7 +105,7 @@ func init() {
 			return
 		}
 		// 调用大模型API进行总结
-		summary, err := requestLLM(chat.ConfigOf(ctx).ForModel("Summary"), summaryPrompt, stor.Temp())
+		summary, err := requestLLM(history.cfg.ForModel("Summary"), summaryPrompt, stor.Temp())
 
 		if err != nil {
 			task.Fail()

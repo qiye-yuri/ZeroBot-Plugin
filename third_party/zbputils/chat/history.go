@@ -259,6 +259,15 @@ func redactHistoryValue(v any, cfg AgentConfig) any {
 	return v
 }
 
+// FilterHistoryText applies the archive's credential rules to text retrieved
+// directly from OneBot. Credential commands are not conversation material.
+func (c AgentConfig) FilterHistoryText(text string) string {
+	if containsKeySetting(text) {
+		return ""
+	}
+	return c.Redact(text)
+}
+
 func containsKeySetting(v any) bool {
 	// OneBot text segments are concatenated by the command dispatcher.
 	switch x := v.(type) {
