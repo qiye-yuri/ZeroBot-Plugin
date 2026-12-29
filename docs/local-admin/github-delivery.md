@@ -819,3 +819,7 @@ PR #50部署记录：2026-10-28 11:43已部署并完成独立检查，程序哈�
 [草稿 PR #73](https://github.com/qiye-yuri/ZeroBot-Plugin/pull/73) 从 `codex/group-diary-upload` 提交至 `master`，基线为 `deceec64`。[实现提交 `b79819d5`](https://github.com/qiye-yuri/ZeroBot-Plugin/commit/b79819d5417682f8efa39465ec3922c5a48a650a) 包含 7 份代码和测试、8 份文档，远端回读的完整文件树与核对版本一致。本条交付记录单独补交。
 
 [写群日记](ai-center.md#写群日记)使用当前群的人物设定和群总结模型。核对时修复了读取失败仍使用消息、混入其他群或超量记录、无权限命令触发普通聊天和凭据过滤遗漏。421 项 Go 测试、33 项离线界面检查及 26 项主动接话回放通过，另行核对了日记、群聊总结和 Agent 的测试批次隔离，详见[自测记录](self-test.md#2026-12-29-群日记隔离复验)。创建草稿时 GitHub 未返回 CI 检查项。本批未合入、未部署到日常环境，未请求真实模型或发送真实 QQ 消息。
+
+## 2026-12-29 PR73 群日记合并
+
+[PR #73](https://github.com/qiye-yuri/ZeroBot-Plugin/pull/73) 已合入 `master`。复核 2 次提交、16 份文件，未发现待处理的审查意见。合并时锁定 `79107c6d`。[合并提交 `2138a1cb`](https://github.com/qiye-yuri/ZeroBot-Plugin/commit/2138a1cbe0b75a620d4ef4b15dd1377689267e0d) 的两个父提交依次为 `deceec64`、`79107c6d`，完整文件树与复验版本一致。GitHub 未返回 CI 检查项。[隔离复验](self-test.md#2026-12-29-群日记合并前复验)已完成，日常程序与配置未变。
