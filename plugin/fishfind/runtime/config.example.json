@@ -1,0 +1,21 @@
+{
+  "// 说明": "独立使用时复制为config.json；ZeroBot使用data/fishfind/config.json。外部引擎可用性受网络/验证码/额度影响。",
+  "enabled": true,
+  "engines": ["lens", "saucenao", "tracemoe"],
+  "// engines": "可选 saucenao / lens / tracemoe / iqdb / baidu / bing / yandex / google。只选择允许接收图片或链接的服务。",
+  "timeoutMs": 45000,
+  "maxAccounts": 3,
+  "strictConsensus": true,
+  "// strictConsensus": "重复名字存在时按名字过滤；没有重复名字时保留候选，不代表身份核实。false关闭名字过滤。",
+  "proxy": "",
+  "// proxy": "只要浏览器（Lens/谷歌/百度）走代理时填，例如 http://127.0.0.1:10090；空 = 直连。不动系统代理",
+  "browserExe": "",
+  "// browserExe": "空 = 自动找 Edge；也可以填 chrome.exe 全路径",
+  "foundImage": "",
+  "// foundImage": "命中时顺带发的图（比如一张「找到了」的表情包），空 = 不发图",
+  "sendOnMiss": true,
+  "cooldownSec": 30,
+  "allowPublicUpload": false,
+  "// allowPublicUpload": "仅bing/yandex/google缺少公网图片网址时使用：true允许上传到litterbox.catbox.moe临时图床；默认不额外上传。",
+  "nodeExe": "node"
+}

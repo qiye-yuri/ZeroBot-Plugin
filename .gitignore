@@ -23,3 +23,7 @@ ZeroBot-Plugin*
 
 # Nested merged plugins may create local runtime data during tests.
 /plugin/**/data/
+
+# Standalone fishfind runtime: profiles and administrator settings remain local.
+/plugin/fishfind/runtime/state/
+/plugin/fishfind/runtime/config.json
