@@ -1,6 +1,7 @@
 //go:build ignore
 
-// Isolated OneBot -> exact reference pixels -> JSON edit endpoint -> image reply.
+// Isolated OneBot, reference images, recalls, cost credentials and credit limits.
+// All provider responses are synthetic. Never query the real billing endpoint.
 package main
 
 import (
@@ -11,7 +12,6 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
-	qa "github.com/FloatTech/ZeroBot-Plugin/internal/adminqa"
 	"image"
 	"image/color"
 	"image/png"
@@ -19,12 +19,16 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync/atomic"
 	"time"
+
+	qa "github.com/FloatTech/ZeroBot-Plugin/internal/adminqa"
 )
 
 var candidateBinary = flag.String("binary", ".local/bin/zerobot-recall.exe", "isolated candidate executable")
+var acceptanceDir = flag.String("out", ".local/recall-acceptance", "isolated evidence directory")
 
 func main() {
 	flag.Parse()
@@ -39,13 +43,22 @@ func main() {
 		os.Exit(1)
 	}
 }
+
 func run() error {
 	root, err := os.Getwd()
 	if err != nil {
 		return err
 	}
-	parent := filepath.Join(root, ".local/recall-acceptance")
-	os.MkdirAll(parent, 0700)
+	if strings.TrimSpace(*acceptanceDir) == "" {
+		return fmt.Errorf("-out requires an evidence directory")
+	}
+	parent, err := filepath.Abs(*acceptanceDir)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(parent, 0700); err != nil {
+		return err
+	}
 	out, err := os.MkdirTemp(parent, "run-")
 	if err != nil {
 		return err
@@ -76,6 +89,9 @@ func run() error {
 			}
 			w.Write(source.Bytes())
 			return
+		}
+		if r.Method != http.MethodPost || r.Header.Get("Authorization") != "Bearer synthetic-key" {
+			bad.Add(1)
 		}
 		var body struct {
 			Model, Prompt string
@@ -114,15 +130,22 @@ func run() error {
 		} else {
 			bad.Add(1)
 		}
-		if r.Header.Get("Authorization") != "Bearer synthetic-key" {
-			bad.Add(1)
-		}
 		if strings.Contains(body.Prompt, "RECALL_IN_FLIGHT") {
 			close(started)
-			<-release
+			select {
+			case <-release:
+			case <-r.Context().Done():
+				return
+			}
 		}
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]any{"data": []any{map[string]any{"b64_json": base64.StdEncoding.EncodeToString(source.Bytes())}}})
+		json.NewEncoder(w).Encode(map[string]any{
+			"data": []any{map[string]any{"b64_json": base64.StdEncoding.EncodeToString(source.Bytes())}},
+			"usage": map[string]any{
+				"input_tokens": 1070, "output_tokens": 1756, "total_tokens": 2826,
+				"input_tokens_details": map[string]any{"text_tokens": 46, "image_tokens": 1024},
+			},
+		})
 	}))
 	defer server.Close()
 	h, err := qa.New(root, *candidateBinary, out)
@@ -182,12 +205,11 @@ func run() error {
 	if err = send("AI画图 帮我改图", server.URL+"/missing", "无法读取"); err != nil {
 		return err
 	}
-	before, err := c.Checked("GET", "/api/ai-image", nil)
-	if err != nil {
+	if err = checkBudget(c, 0, "0.000000", "0.000000"); err != nil {
 		return err
 	}
-	if before["budget"].(map[string]any)["chargedUSD"] != "0.000000" || edits.Load() != 0 {
-		return fmt.Errorf("invalid image caused model call/budget charge")
+	if edits.Load() != 0 || generations.Load() != 0 {
+		return fmt.Errorf("invalid image caused a model call")
 	}
 	fixture := map[string]any{"message_id": 88001, "message_type": "private", "sender": map[string]any{"user_id": qa.Owner}, "user_id": qa.Owner, "time": time.Now().Unix(), "message": []any{map[string]any{"type": "image", "data": map[string]string{"url": server.URL + "/source.png"}}}}
 	if err = h.SetMessageFixture(88001, fixture); err != nil {
@@ -198,7 +220,7 @@ func run() error {
 		return fmt.Errorf("quoted image not admitted: %s %v", replyFirst, err)
 	}
 	reply, err := h.AwaitReply(ctx)
-	if err != nil || !strings.Contains(reply, "参考图: 1张") {
+	if err != nil || !strings.Contains(reply, "参考图: 1张") || !strings.Contains(reply, "保留预算预留 $0.100000") {
 		return fmt.Errorf("reference result missing: %s %v", reply, err)
 	}
 	fixture["message_id"] = 88002
@@ -213,17 +235,25 @@ func run() error {
 	if edits.Load() != 1 {
 		return fmt.Errorf("rejected reference called edit API")
 	}
+	// Save the independent cost key before generating with the original drawing key.
+	if err = checkCostSettings(c); err != nil {
+		return err
+	}
 	if err = send("AI画图 画一朵花", "", "正在生成"); err != nil {
 		return err
 	}
-	if _, err = h.AwaitReply(ctx); err != nil {
-		return err
+	reply, err = h.AwaitReply(ctx)
+	if err != nil || !strings.Contains(reply, "图片生成完成") || !strings.Contains(reply, "保留预算预留 $0.100000") {
+		return fmt.Errorf("missing compatible generation or retained reserve: %s %v", reply, err)
 	}
-	if err = send("AI画图 再修改一次", server.URL+"/source.png", "预算不足"); err != nil {
+	if err = send("AI画图 再修改一次", server.URL+"/source.png", "本月画图预算不足"); err != nil {
 		return err
 	}
 	if edits.Load() != 1 || generations.Load() != 1 || bad.Load() != 0 {
 		return fmt.Errorf("wrong routing/pixels: edits=%d generations=%d bad=%d", edits.Load(), generations.Load(), bad.Load())
+	}
+	if err = checkBudget(c, 2, "0.200000", "0.000000"); err != nil {
+		return err
 	}
 	// A cached platform message must not bypass a known withdrawal.
 	fixture["message_id"] = 88003
@@ -235,12 +265,13 @@ func run() error {
 		return err
 	}
 	time.Sleep(200 * time.Millisecond)
+	fetches, downloads := h.ActionCount("get_msg"), gets.Load()
 	rejected, _, err = h.SendWithContext(ctx, qa.Owner, "AI画图 修改", map[string]any{"type": "reply", "data": map[string]string{"id": "88003"}}, map[string]any{"type": "text", "data": map[string]string{"text": "AI画图 修改"}})
 	if err != nil || !strings.Contains(rejected, "已撤回") {
 		return fmt.Errorf("recalled cached quote admitted: %s %v", rejected, err)
 	}
-	if edits.Load() != 1 || generations.Load() != 1 {
-		return fmt.Errorf("recalled quote caused model call")
+	if h.ActionCount("get_msg") != fetches || gets.Load() != downloads || edits.Load() != 1 || generations.Load() != 1 {
+		return fmt.Errorf("recalled quote caused a reference read or model call")
 	}
 	cfg, err = c.Checked("GET", "/api/ai-image", nil)
 	if err != nil {
@@ -258,6 +289,10 @@ func run() error {
 	case <-ctx.Done():
 		return ctx.Err()
 	}
+	if err = checkBudget(c, 3, "0.300000", "0.100000"); err != nil {
+		close(release)
+		return err
+	}
 	if err = h.RecallMessage(qa.Owner, 0, 0); err != nil {
 		close(release)
 		return err
@@ -270,12 +305,8 @@ func run() error {
 	if e == nil {
 		return fmt.Errorf("recalled in-flight task delivered: %s", unexpected)
 	}
-	after, err := c.Checked("GET", "/api/ai-image", nil)
-	if err != nil {
+	if err = checkBudget(c, 3, "0.300000", "0.000000"); err != nil {
 		return err
-	}
-	if after["budget"].(map[string]any)["chargedUSD"] != "0.300000" {
-		return fmt.Errorf("in-flight budget lost: %v", after["budget"])
 	}
 	if err = send("AI画图 DIAGNOSTIC_400", "", "正在生成"); err != nil {
 		return err
@@ -292,19 +323,123 @@ func run() error {
 	if strings.Contains(failed, "synthetic-key") {
 		return fmt.Errorf("diagnostic exposed synthetic key")
 	}
-	after, err = c.Checked("GET", "/api/ai-image", nil)
-	if err != nil {
+	if err = checkBudget(c, 4, "0.400000", "0.100000"); err != nil {
 		return err
-	}
-	if after["budget"].(map[string]any)["chargedUSD"] != "0.400000" {
-		return fmt.Errorf("diagnostic failure lost reservation")
 	}
 	if diagnostics.Load() != 1 {
 		return fmt.Errorf("unexpected diagnostic request count: %d", diagnostics.Load())
 	}
-	result := map[string]any{"syntheticErrorCalls": diagnostics.Load(), "diagnosticReplyVerified": true, "diagnosticBudgetRetained": true, "inFlightOutputSuppressed": true, "inFlightBudgetRetained": true, "recalledQuoteRejected": true, "passed": true, "isolated": true, "realQQMessagesSent": false, "realModelCalls": 0, "referenceBytesVerified": true, "referenceHelpVerified": true, "quotedImageVerified": true, "crossSessionRejected": true, "referenceRoutingVerified": true, "invalidImageNoCharge": true, "budgetStopVerified": true, "syntheticEditCalls": edits.Load(), "syntheticGenerationCalls": generations.Load()}
-	b, _ := json.MarshalIndent(result, "", "  ")
-	os.WriteFile(filepath.Join(parent, "integration-result.json"), b, 0600)
+	// The monthly budget still has room. Only the new credit limit should block this request.
+	const creditAPI = "/api/ai-image-credit"
+	creditView, err := c.Checked("GET", creditAPI, nil)
+	if err != nil {
+		return err
+	}
+	if creditView["enabled"] != false {
+		return fmt.Errorf("credit was enabled before confirmation")
+	}
+	now := time.Now().UTC()
+	creditSaved, err := c.Checked("POST", creditAPI, map[string]any{
+		"revision": creditView["revision"], "balanceUSD": "0.05", "confirm": true,
+		"expiresAt":        now.Add(24 * time.Hour).Format(time.RFC3339),
+		"providerStartUTC": now.Format("2006-01-02"), "providerBaselineUSD": "0.4",
+	})
+	if err != nil {
+		return err
+	}
+	if creditSaved["enabled"] != true || creditSaved["remainingUSD"] != "0.050000" {
+		return fmt.Errorf("actual balance was not adopted")
+	}
+	if err = send("AI画图 海上灯塔", "", "画图额度不足，已停止生成"); err != nil {
+		return err
+	}
+	creditAfter, err := c.Checked("GET", creditAPI, nil)
+	if err != nil {
+		return err
+	}
+	if !reflect.DeepEqual(creditSaved, creditAfter) || generations.Load() != 2 || edits.Load() != 1 || diagnostics.Load() != 1 || bad.Load() != 0 {
+		return fmt.Errorf("unexpected requests or balance after credit rejection: generations=%d edits=%d diagnostics=%d invalid=%d",
+			generations.Load(), edits.Load(), diagnostics.Load(), bad.Load())
+	}
+	result := map[string]any{
+		"actualCreditStopsGeneration": true, "independentCostConfigVerified": true, "compatibleUsageKeepsReserve": true,
+		"syntheticErrorCalls": diagnostics.Load(), "diagnosticReplyVerified": true, "diagnosticBudgetRetained": true,
+		"inFlightOutputSuppressed": true, "inFlightBudgetRetained": true, "recalledQuoteRejected": true,
+		"passed": true, "isolated": true, "realQQMessagesSent": false, "realModelCalls": 0,
+		"referenceBytesVerified": true, "referenceHelpVerified": true, "quotedImageVerified": true,
+		"crossSessionRejected": true, "referenceRoutingVerified": true, "invalidImageNoCharge": true,
+		"budgetStopVerified": true, "syntheticEditCalls": edits.Load(), "syntheticGenerationCalls": generations.Load(),
+	}
+	b, err := json.MarshalIndent(result, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(parent, "integration-result.json"), b, 0600); err != nil {
+		return err
+	}
 	fmt.Println(string(b))
+	return nil
+}
+
+// Compatibility endpoints can send complete usage without using official prices.
+// Check how much remains occupied, including unresolved requests, at each stage.
+func checkBudget(c *qa.Client, requests int, charged, uncertain string) error {
+	view, err := c.Checked("GET", "/api/ai-image", nil)
+	if err != nil {
+		return err
+	}
+	b, ok := view["budget"].(map[string]any)
+	if !ok || b["requests"] != float64(requests) || b["chargedUSD"] != charged ||
+		b["uncertainUSD"] != uncertain || b["usageRequests"] != float64(0) || b["usageCostUSD"] != "0.000000" {
+		return fmt.Errorf("compatible budget: want %d requests, $%s occupied, $%s unresolved, none usage-priced; got %v, %v, %v, %v for %v",
+			requests, charged, uncertain, b["requests"], b["chargedUSD"], b["uncertainUSD"], b["usageRequests"], b["usageCostUSD"])
+	}
+	return nil
+}
+
+func checkCostSettings(c *qa.Client) error {
+	const endpoint = "/api/ai-image-costs"
+	const costKey = "synthetic-admin-key"
+	before, err := c.Checked("GET", "/api/ai-image", nil)
+	if err != nil {
+		return err
+	}
+	initial, err := c.Checked("GET", endpoint, nil)
+	if err != nil {
+		return err
+	}
+	if initial["keyConfigured"] != false {
+		return fmt.Errorf("cost settings inherited the drawing credential")
+	}
+	saved, err := c.Checked("POST", endpoint, map[string]any{
+		"revision": initial["revision"], "projectID": "proj_synthetic",
+		"key": map[string]any{"action": "replace", "value": costKey},
+	})
+	if err != nil {
+		return err
+	}
+	reloaded, err := c.Checked("GET", endpoint, nil)
+	if err != nil {
+		return err
+	}
+	for _, view := range []map[string]any{saved, reloaded} {
+		raw, err := json.Marshal(view)
+		if err != nil || bytes.Contains(raw, []byte(costKey)) || bytes.Contains(raw, []byte("synthetic-key")) {
+			return fmt.Errorf("cost settings returned a credential or unreadable response")
+		}
+		if view["keyConfigured"] != true || view["projectID"] != "proj_synthetic" {
+			return fmt.Errorf("cost key or project was not persisted")
+		}
+	}
+	if saved["revision"] == initial["revision"] || saved["revision"] != reloaded["revision"] {
+		return fmt.Errorf("cost revision did not persist")
+	}
+	after, err := c.Checked("GET", "/api/ai-image", nil)
+	if err != nil {
+		return err
+	}
+	if before["keyConfigured"] != true || !reflect.DeepEqual(before, after) {
+		return fmt.Errorf("cost settings changed drawing configuration or budget")
+	}
 	return nil
 }
