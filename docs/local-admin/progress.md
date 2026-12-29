@@ -1669,3 +1669,5 @@ PR #46、#47、#48、#49已在真实非空验收和用户收件确认后依次�
 基于 `932c14fd` 补齐[引用撤回与费用联测](self-test.md#引用撤回与费用联测)。分别核对月预算和已确认余额不足时的提示，验证费用密钥与绘图密钥分开保存、兼容接口返回用量后的预算占用，以及生成中撤回后停止发送。支持用 `-out` 指定隔离目录。
 
 自动化与隔离回归通过。本批仅更新测试脚本和文档，日常程序未变，未部署，未做真实 QQ、模型或账单验收。
+
+2026-12-30，[PR #80](https://github.com/qiye-yuri/ZeroBot-Plugin/pull/80) 已合入 `master`。[合并提交 97038b3b](https://github.com/qiye-yuri/ZeroBot-Plugin/commit/97038b3bc756e8026a34287ac80814840835aa31) 与[送审提交 b3fe8d0b](https://github.com/qiye-yuri/ZeroBot-Plugin/commit/b3fe8d0b3a2a87137857ed02229728f59b317832) 的文件树一致。[合入复验](self-test.md#2026-12-30-引用撤回与费用联测合入复验)通过。GitHub 未返回自动检查记录。
