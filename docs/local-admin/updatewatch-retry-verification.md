@@ -1,5 +1,15 @@
 # 更新监控自动重试与来源限流复验
 
+## 合并与复验
+
+2026-12-29 [PR #74](https://github.com/qiye-yuri/ZeroBot-Plugin/pull/74) 已合入 `master`。核对了 2 次提交和 11 份文件。没有待处理的审查意见，GitHub 未返回 CI 检查项。[合并提交 `205793bf`](https://github.com/qiye-yuri/ZeroBot-Plugin/commit/205793bfd71134b23a69d837304a8e6347d5a577) 的两个父提交依次为 `17aa4c89` 和 `d668d316`，完整文件树与复验版本一致。
+
+首轮有两个包因工作目录缺少图片而在初始化时中断。将固定图片、字体等资源放到各测试包可读取的位置后，Git 原始换行和 Windows 检出方式下各通过同一组 193 项 Go 测试。按上传时的换行方式重建，程序的 SHA-256 与原候选一致。另通过监控测试的 5 次乱序复跑、相关静态检查、18 项离线界面检查、10 项通知检查和 3 轮隔离回放。
+
+在独立目录中备份旧程序及模拟配置、监控状态，完成升级、重启和回退的 14 项检查。自动次数用尽时，实际定时器仍投递已有通知并保存回执，未启动第四次检查。暂停和重启后手动检查仍遵守 GitHub 等待时间，原基线保留，通知未重复投递。回退后旧程序能读取备份的暂停状态和待发队列。
+
+本次部署和回退仅在独立 OneBot 与合成数据环境进行。日常程序与配置未变，未验证真实监控来源、模型费用或 QQ 收件。
+
 ## 开发进度
 
 2026-12-29 从 `17aa4c89` 单独整理更新监控。已完成实现、隔离复验和[使用说明](updatewatch.md#自动重试与来源限流)。沿用既有配置和通知队列，模型核验失败时保留旧基线。本批未替换日常程序，未做真实来源、模型费用或 QQ 收件验收。
@@ -28,4 +38,4 @@
 
 ## 上传记录
 
-2026-12-29 在自有仓库提交[草稿 PR #74](https://github.com/qiye-yuri/ZeroBot-Plugin/pull/74)，从 `codex/updatewatch-retry-upload` 指向 `master`。[实现提交 `51543ddc`](https://github.com/qiye-yuri/ZeroBot-Plugin/commit/51543ddcae15ebc7bc9748253530c9e94dd86cc7) 包含上述 9 份源码和测试以及 2 份专项文档。远端回读的完整文件树与核对版本一致。创建草稿时 GitHub 未返回 CI 检查项。此次只上传候选版本，尚未合入或部署到日常环境。
+2026-12-29 在自有仓库提交[草稿 PR #74](https://github.com/qiye-yuri/ZeroBot-Plugin/pull/74)，从 `codex/updatewatch-retry-upload` 指向 `master`。[实现提交 `51543ddc`](https://github.com/qiye-yuri/ZeroBot-Plugin/commit/51543ddcae15ebc7bc9748253530c9e94dd86cc7) 包含上述 9 份源码和测试以及 2 份专项文档。远端回读的完整文件树与核对版本一致。创建草稿时 GitHub 未返回 CI 检查项。后续结果见[合并与复验](#合并与复验)。
