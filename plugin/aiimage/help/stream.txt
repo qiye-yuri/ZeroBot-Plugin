@@ -1,5 +1,7 @@
 AI画图帮助 · 流式预览
 
+以下选项适用于静态图。GIF 不支持流式或预览。
+
 --stream=true：启用流式
 --stream=false：关闭流式
 --partial-images=0 / 1 / 2 / 3：期望的预览图数，须配合--stream=true

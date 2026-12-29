@@ -161,9 +161,39 @@ func prepareReferences(ctx context.Context, client *http.Client, sources []refer
 	}
 	return refs, nil
 }
+
+// Check the per-request format, including overrides of a saved GIF default.
+func (s *storage) checkReferenceFormat(prompt string) error {
+	s.Lock()
+	settings, err := s.settingsLocked()
+	s.Unlock()
+	if err != nil {
+		return fmt.Errorf("画图配置读取失败")
+	}
+	_, settings, err = parseImageOptions(prompt, settings)
+	if err != nil {
+		return err
+	}
+	return validateReferenceFormat(settings)
+}
+
+func validateReferenceFormat(v renderSettings) error {
+	o, err := optionsFor(v)
+	if err != nil {
+		return err
+	}
+	if o.Format == "gif" {
+		return fmt.Errorf("GIF仅支持纯文字生成，请移除附图和引用")
+	}
+	return nil
+}
+
 func referenceBudget(c imageConfig, mode string, v renderSettings, refs []referenceImage) (int64, error) {
 	if len(refs) == 0 {
 		return 0, nil
+	}
+	if err := validateReferenceFormat(v); err != nil {
+		return 0, err
 	}
 	if mode != "openai" {
 		return 0, fmt.Errorf("带图绘制只支持OpenAI兼容编辑接口；不能忽略图片继续文生图")

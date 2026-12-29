@@ -23,6 +23,7 @@ type imageUsage struct {
 	} `json:"output_tokens_details"`
 }
 type usageObservation struct {
+	GIFs           []gifInfo
 	Quality        string
 	Counters       []imageUsage
 	Incomplete     bool

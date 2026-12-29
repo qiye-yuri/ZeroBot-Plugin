@@ -112,7 +112,7 @@ func run() error {
 		return nil
 	}
 	memberLookups := h.ActionCount("get_group_member_info")
-	for _, pair := range [][2]string{{"AI画图帮助", "基本格式"}, {"AI画图 --help", "不占画图预算"}, {"AI画图帮助 参数", "--compression=80"}, {"AI画图帮助 尺寸", "4k-portrait"}, {"AI画图帮助 质量", "xhigh"}, {"AI画图帮助 输出", "--moderation=auto"}, {"AI画图帮助 流式", "--partial-images=0"}, {"AI画图帮助 配置", "仅机器人主人私聊"}, {"AI画图帮助 预算", "重启"}, {"AI画图帮助 示例", "两张透明WebP"}, {"AI画图帮助 全部", "两张透明WebP"}, {"AI画图帮助 未知主题", "未找到该帮助主题"}} {
+	for _, pair := range [][2]string{{"AI画图帮助", "基本格式"}, {"AI画图 --help", "不占画图预算"}, {"AI画图帮助 动图", "--frame-count=4"}, {"AI画图帮助 参数", "--compression=80"}, {"AI画图帮助 尺寸", "4k-portrait"}, {"AI画图帮助 质量", "xhigh"}, {"AI画图帮助 输出", "--moderation=auto"}, {"AI画图帮助 流式", "--partial-images=0"}, {"AI画图帮助 配置", "仅机器人主人私聊"}, {"AI画图帮助 预算", "重启"}, {"AI画图帮助 示例", "两张透明WebP"}, {"AI画图帮助 全部", "两张透明WebP"}, {"AI画图帮助 未知主题", "未找到该帮助主题"}} {
 		if err = send(pair[0], pair[1]); err != nil {
 			return err
 		}
@@ -133,7 +133,7 @@ func run() error {
 	if err = json.Unmarshal(h.LastSentMessage(), &helpNodes); err != nil {
 		return err
 	}
-	if len(helpNodes) != 10 {
+	if len(helpNodes) != 11 {
 		return fmt.Errorf("wrong help node count: %d", len(helpNodes))
 	}
 	for _, node := range helpNodes {

@@ -2321,3 +2321,29 @@ Windows 复验需要准备好项目的固定图片、字体和素材。先在项
 ## 2026-12-29 云端画图、用量与额度
 
 [复跑命令和限制](aiimage-cloud-acceptance.md)记录了 215 项 Go 顶层测试、独立对账预览与应用测试、47 项离线界面检查，以及从旧版合成账本升级的结果。已验证过期表单拒绝、额度耗尽、跨月、到期、重启、重复结算和失败回滚。测试不使用真实模型、真实 QQ 或日常账本。
+
+## 2026-12-29 GIF 动图
+
+[动图用法](aiimage-gif.md)与随程序发布的 11 页 QQ 帮助已核对。使用独立 OneBot、临时账本及本机模拟接口，从上一版配置切换到候选程序。验证帧数、时长、原始字节、拒绝附图和引用、残缺成品停止发送，以及重启后余额不回滚。未发送真实 QQ 消息，未调用付费模型。
+
+- Git 原始换行和 Windows CRLF 两份独立构建各通过 225 项 Go 顶层测试，其中画图 56 项、计价及额度 4 项、后台 165 项。每份另通过 49 项离线浏览器检查和 153 项后台整机隔离检查。原始换行副本的 40 项重点测试打乱顺序重复 5 轮，独立费用对账测试和相关 `go vet` 检查通过。
+- 另做本地对照。按两款 2.6 模型、六档画质、1/2/10 份、四组帧参数组合，模拟 144 次请求，核对实际请求体、原始动图字节和用量处理。用 `9c2b0861` 的静态图估价函数对照 29,146 种合法尺寸下的 466,336 组模型及画质组合，输出 Token 一致。
+- 原始换行构建通过画图、后台保存、预算、2.5、选项、帮助、参考图、引用、选择、撤回和 GIF 共 11 个整机专项。测试会话隔离另跑 7 次本机模拟请求，验证不同批次、结束后日常上下文和测试记忆隔离。
+- 动图专项分别从空目录和上一版合成配置启动。205 毫秒保存和发送为 210 毫秒，4 帧单轮 0.84 秒。模拟 0.20 美元余额，成功和截断响应各占 0.10 美元，第三次请求被拦截。两组配置库和账本共 4 个 SQLite 文件完整性检查均通过。
+- 另在隔离目录复现了旧版读取 `16x16` GIF 默认配置时返回 HTTP 409。换回新版设置 PNG 和 `1024x1024`，再切至 `9c2b0861`，配置可读且原余额耗尽限制仍生效。参阅[回退步骤](operations.md#gif-配置回退)。
+
+按[隔离环境准备说明](aiimage-cloud-acceptance.md#复跑入口)备好固定资源，在独立 Windows 副本中复跑核心检查。可为动图专项追加 `-previous-binary` 和上一版可执行文件路径，由旧程序在临时目录写入合成配置及额度。脚本不需要日常实例的数据库或密钥。
+
+```powershell
+go test -count=1 -shuffle=on -skip '^TestReal' ./internal/imagegen ./plugin/aiimage ./internal/localadmin
+go test -count=5 -shuffle=on -skip '^TestReal' -run 'GIF|Credit|Usage|Costs|Image26|Budget|Complexity|Help' ./internal/imagegen ./plugin/aiimage ./internal/localadmin
+go vet ./internal/imagegen ./plugin/aiimage ./internal/localadmin
+go vet ./scripts/smoke-aiimage-gif.go
+node --test --test-concurrency=1 scripts/test-ai-image-ui.mjs scripts/test-ai-discard-ui.mjs scripts/test-ai-draft-fields-ui.mjs scripts/test-ai-draft-ui.mjs
+go generate main.go
+go build -trimpath -o .local/bin/zerobot-aiimage-gif.exe .
+go run ./scripts/smoke-aiimage-gif.go -binary .local/bin/zerobot-aiimage-gif.exe
+go run ./scripts/smoke-aiimage-help.go -binary .local/bin/zerobot-aiimage-gif.exe
+go run ./scripts/smoke-test-isolation.go -binary-name zerobot-aiimage-gif.exe
+go run ./scripts/smoke-local-admin.go -binary-name zerobot-aiimage-gif.exe
+```

@@ -49,7 +49,11 @@ func (s *storage) settingsLocked() (renderSettings, error) {
 	if err != nil {
 		return v, err
 	}
-	if !validQuality(v.Quality) || !validSize(v.Size) || v.Budget < 0 || v.Budget > 100000*usd {
+	options, err := optionsFor(v)
+	if err != nil {
+		return v, err
+	}
+	if !validQuality(v.Quality) || !validRenderSize(v.Size, options.Format) || v.Budget < 0 || v.Budget > 100000*usd {
 		return v, fmt.Errorf("画图质量或预算配置损坏，请在后台重新核对")
 	}
 	return v, nil
@@ -120,13 +124,22 @@ func quoteSingleImage(c imageConfig, mode, prompt string, v renderSettings) (int
 		}
 		family := modelFamily(c.ModelName)
 		if family == "gpt-image-2.6" || family == "gpt-image-2.5" || family == "gpt-image-2" {
-			tokens, err := imageOutputTokens(family, v.Quality, v.Size)
+			o, _ := optionsFor(v)
+			var tokens int64
+			var err error
+			if o.Format == "gif" {
+				tokens, err = gifOutputReserve(v, o)
+			} else {
+				tokens, err = imageOutputTokens(family, v.Quality, v.Size)
+			}
 			if err != nil {
 				return 0, "", err
 			}
-			o, _ := optionsFor(v)
 			output := (tokens + int64(o.PartialImages)*100) * 30
 			amount := (output*120+99)/100 + (int64(len(prompt))+1024)*5
+			if o.Format == "gif" {
+				return amount, "GIF按静态图系数逐帧预留，加20%输出余量和文字输入，最终费用以账单为准", nil
+			}
 			return amount, "按模型参数估价（含流式预览）+20%输出余量+文本输入预留；auto按最高档/最大像素预留，非账单", nil
 		}
 		// Published output prices, USD micro-units; dimensions and quality are fixed.
@@ -273,5 +286,11 @@ func quoteImage(c imageConfig, mode, prompt string, v renderSettings) (int64, st
 		return 0, "", err
 	}
 	o, _ := optionsFor(v)
+	if o.Format == "gif" {
+		if !officialEndpoint(c.APIURL) {
+			note = "管理员指定的每份完整动图最高总价（含所有帧、输入及服务费）"
+		}
+		return amount * int64(o.Count), note + "，按动图份数预留", nil
+	}
 	return amount * int64(o.Count), note + "；按图片张数预留", nil
 }

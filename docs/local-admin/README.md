@@ -272,6 +272,7 @@ R14文档导航整理已完成，上传及合并状态见[交付记录](github-d
 - [链接阅读](link-reading.md)
 - [深度搜索](deep-search.md)
 - [GPT Image 2.6 静态画图](aiimage-26.md)
+- [GIF 动图生成、帧数与预算](aiimage-gif.md)
 - [绘图用量、额度和服务商费用](aiimage-usage-costs.md)
 - [本批接口整合交付](interface-refactor-delivery.md)
 

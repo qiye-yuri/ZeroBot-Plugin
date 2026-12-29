@@ -16,18 +16,20 @@ function renderAIImage(value){
  const customSize=aiInput(fields,"image-size-custom","自定义尺寸（宽x高，如1920x1088）","text",savedSize);customSize.maxLength=11;
  const defaults={referenceReserveUSD:"0.25",background:"auto",format:"png",compression:100,count:1,moderation:"auto",stream:false,partialImages:0,safetyIdentifier:"",proxyURL:"",timeoutSeconds:300};const optionValue={...defaults,...value.options};
  const background=selectField("ai-image-background","背景",[["auto","自动"],["opaque","不透明"],["transparent","透明（PNG/WebP）"]],optionValue.background);
- const format=selectField("ai-image-format","输出格式",[["png","PNG"],["jpeg","JPEG"],["webp","WebP"]],optionValue.format);
+ const format=selectField("ai-image-format","输出格式",[["png","PNG"],["jpeg","JPEG"],["webp","WebP"],["gif","GIF动图 · 2.6"]],optionValue.format);
+ const frames=aiInput(fields,"image-frame-count","GIF 帧数（2–16，默认 9）","number",optionValue.frameCount||9,2,16);
+ const duration=aiInput(fields,"image-frame-duration","GIF 每帧毫秒（20–2000，按 10 毫秒取整）","number",optionValue.frameDurationMS||200,20,2000);
  const compression=aiInput(fields,"image-compression","压缩质量（0–100，仅JPEG/WebP）","number",optionValue.compression,0,100);
  const referenceReserve=aiInput(fields,"image-reference-reserve","每张参考图额外预算预留（美元，非固定收费）","number",optionValue.referenceReserveUSD,0.01,100);referenceReserve.step="0.01";
- const referenceHelp=document.createElement("p");referenceHelp.className="field-help";referenceHelp.textContent="同一条QQ消息附图并发送AI画图指令时，使用图片编辑接口。官方图片输入另收费，默认每张参考图额外预留$0.25×输出张数；这是可调整预算额度，不是官方每张报价。没附图不增加此项。";fields.append(referenceHelp);
- const count=aiInput(fields,"image-count","每次生成张数（1–10，按张预留预算）","number",optionValue.count,1,10);
+ const referenceHelp=document.createElement("p");referenceHelp.className="field-help";referenceHelp.textContent="静态画图支持在同一条 QQ 消息中附图并发送 AI画图 指令，使用图片编辑接口。官方图片输入另收费，默认每张参考图额外预留$0.25×输出张数；这是可调整预算额度，不是官方每张报价。没附图不增加此项。";fields.append(referenceHelp);
+ const count=aiInput(fields,"image-count","每次生成份数（1–10，按份预留预算）","number",optionValue.count,1,10);
  const moderation=selectField("ai-image-moderation","内容审核级别",[["auto","标准自动审核"],["low","较宽松（仍有内容限制）"]],optionValue.moderation);
  const stream=aiInput(fields,"image-stream","流式生成","checkbox",optionValue.stream);
  const partial=aiInput(fields,"image-partial","流式预览图数量（0–3，会额外占用预算）","number",optionValue.partialImages,0,3);
  const identifier=aiInput(fields,"image-safety-id","安全标识（可选匿名标识，勿填密钥或个人信息）","text",optionValue.safetyIdentifier);identifier.maxLength=128;
  const proxy=aiInput(fields,"image-proxy","画图专用代理（留空沿用服务进程环境）","text",optionValue.proxyURL);proxy.maxLength=2048;proxy.placeholder="http://127.0.0.1:7897";
  const timeout=aiInput(fields,"image-timeout","等待上限（秒，30–1200）","number",optionValue.timeoutSeconds,30,1200);
- const optionsHelp=document.createElement("p");optionsHelp.className="field-help";optionsHelp.textContent="新模型尺寸：两边为16的倍数、最大边3840、总像素655360–8294400、长宽比不超过3:1。超过2560×1440总像素为实验性；4K不是4096×4096。旧模型仅支持标准尺寸。auto预留最高质量/最大像素，实际等待和画面由模型决定。PNG忽略压缩率；透明背景不能配JPEG。";fields.append(optionsHelp);
+ const optionsHelp=document.createElement("p");optionsHelp.className="field-help";optionsHelp.textContent="静态图新模型尺寸：两边为16的倍数、最大边3840、总像素655360–8294400、长宽比不超过3:1。超过2560×1440总像素为实验性；4K不是4096×4096。旧模型仅支持标准尺寸。auto预留最高质量/最大像素，实际等待和画面由模型决定。PNG忽略压缩率；透明背景仅支持 PNG 和 WebP。";fields.append(optionsHelp);
  const budget=aiInput(fields,"image-budget","每月画图预算（美元，0表示停止生成）","number",value.monthlyBudgetUSD??"100",0,100000);budget.step="0.000001";
  const custom=aiInput(fields,"image-custom-cost","兼容/本地服务每张最高总价（美元；未知留空，免费填0）","number",value.customCostUSD??"",0,10000);custom.step="0.000001";custom.required=false;
  const usage=document.createElement("p");usage.id="ai-image-budget-status";usage.className="field-help";
@@ -40,11 +42,51 @@ function renderAIImage(value){
  for(const row of [["模型","低","中","高"],["gpt-image-1-mini（历史估价）","0.005","0.011","0.036"],["gpt-image-1.5（历史估价）","0.009","0.034","0.133"],["gpt-image-2","0.00588","0.05268","0.21072"],["2.5 Flare（估价）","0.00588","0.01317","0.05268"],["2.5 Sunburst（估价）","0.00588","0.01317","0.05268"],["2.6 Flare / Sunburst（估价）","0.02472","0.04347","0.05268"]]){const tr=document.createElement("tr");for(const text of row){const td=document.createElement(table.children.length?"td":"th");td.textContent=text;tr.append(td);}table.append(tr);}
  const priceHelp=document.createElement("p");priceHelp.className="field-help";priceHelp.textContent="仅作预算参考。2.5 中等方图按 439 个输出 Token 估算，2.6 的低、中档分别使用 4.2、3.3 倍系数。按用量结算时，每百万 Token 的文字输入、图片输入、图片输出分别按 5、8、30 美元计算。最终费用以服务商账单为准。";
  const priceLink=document.createElement("a");priceLink.href="https://developers.openai.com/api/docs/guides/image-generation#calculating-costs";priceLink.textContent="OpenAI官方价格与计算说明";priceLink.target="_blank";priceLink.rel="noopener noreferrer";const priceScroll=document.createElement("div");priceScroll.className="table-scroll";priceScroll.style.overflowX="auto";priceScroll.append(table);prices.append(summary,priceScroll,priceHelp,priceLink);fields.append(prices);
+ const gifOption=format.querySelector('option[value="gif"]');
+ const transparent=background.querySelector('option[value="transparent"]');
+ const stillHelp=optionsHelp.textContent;
  const updateCustom=()=>{
-  complexity.disabled=mode.value!=="openai"||!/^gpt-image-2[.]6-(sunburst|flare)$/.test(model.value.trim());
-  if(complexity.disabled)complexity.value="";
-  customSize.disabled=size.value!=="custom";compression.disabled=format.value==="png";partial.disabled=!stream.checked;if(!stream.checked)partial.value="0";const official=url.value.trim()==="https://api.openai.com/v1/images/generations"&&mode.value==="openai";custom.disabled=official;quality.disabled=mode.value!=="openai";};
- model.addEventListener("input",updateCustom);url.addEventListener("input",updateCustom);mode.addEventListener("change",updateCustom);size.addEventListener("change",updateCustom);format.addEventListener("change",updateCustom);stream.addEventListener("change",updateCustom);updateCustom();
+  const image26=mode.value==="openai"&&/^gpt-image-2[.]6-(sunburst|flare)$/.test(model.value.trim());
+  complexity.disabled=!image26;
+  if(!image26)complexity.value="";
+  customSize.disabled=size.value!=="custom";
+  const gif=format.value==="gif";
+  gifOption.disabled=!image26;
+  format.setCustomValidity(gif&&!image26?"GIF 需要 OpenAI 类型的 GPT Image 2.6 模型，请切换模型或改用静态格式。":"");
+  for(const input of [frames,duration]){
+   input.hidden=input.disabled=!gif;
+   input.previousElementSibling.hidden=!gif;
+  }
+  transparent.disabled=gif;
+  stream.disabled=gif;
+  if(gif){
+   if(background.value==="transparent")background.value="auto";
+   stream.checked=false;
+   compression.value="100";
+  }
+  compression.disabled=format.value==="png"||gif;
+  partial.disabled=!stream.checked;
+  if(!stream.checked)partial.value="0";
+  custom.disabled=url.value.trim()==="https://api.openai.com/v1/images/generations"&&mode.value==="openai";
+  quality.disabled=mode.value!=="openai";
+  optionsHelp.textContent=gif
+   ?"GIF 仅支持 2.6 纯文字生成，官方模型需开通 GIF 权限。建议用 auto。指定单帧宽高须为 16 的倍数，宽 × 高 × 帧数 × 份数最多 8,294,400 像素。官方接口按帧估算，兼容接口请核实整份动图最高总价。无法使用附图、引用、透明背景、流式预览或自定义压缩。"
+   :stillHelp;
+ };
+ model.addEventListener("input",updateCustom);
+ url.addEventListener("input",updateCustom);
+ for(const select of [mode,size,stream])select.addEventListener("change",updateCustom);
+ format.addEventListener("change",()=>{
+  if(format.value==="gif"){
+   size.value="auto";
+  }else if(!frames.disabled&&size.value==="custom"){
+   // Small GIF canvases may be below the still-image minimum.
+   const [width,height]=customSize.value.trim().split(/[xX×]/).map(Number);
+   if(width*height<655360)size.value="auto";
+  }
+  updateCustom();
+ });
+ updateCustom();
  const keyLabel=document.createElement("label"),action=document.createElement("select"),key=document.createElement("input"),clear=document.createElement("label"),confirm=document.createElement("input"),status=document.createElement("p");
  action.id="ai-image-key-action";keyLabel.htmlFor=action.id;keyLabel.textContent="画图密钥";
  for(const [v,t] of [["keep","保留当前密钥"],["replace","替换为新密钥"],["clear","清除密钥"]]){const option=document.createElement("option");option.value=v;option.textContent=t;action.append(option);}
@@ -57,7 +99,8 @@ function renderAIImage(value){
  rememberAIForm("image",form);aiBaselines.get("image").image=structuredClone(value);
  form.onsubmit=async event=>{
   event.preventDefault();if(!authenticated||aiBusy)return;
-  const body={revision:value.revision,mode:mode.value,url:url.value.trim(),model:model.value.trim(),quality:quality.value,size:size.value==="custom"?customSize.value.trim():size.value,options:{...(complexity.value?{complexity:complexity.value}:{}),referenceReserveUSD:referenceReserve.value,background:background.value,format:format.value,compression:Number(compression.value),count:Number(count.value),moderation:moderation.value,stream:stream.checked,partialImages:stream.checked?Number(partial.value):0,safetyIdentifier:identifier.value,proxyURL:proxy.value.trim(),timeoutSeconds:Number(timeout.value)},...(budget.disabled?{}:{monthlyBudgetUSD:budget.value}),customCostUSD:custom.disabled?"":custom.value,key:{action:action.value}};
+  const animation=format.value==="gif"?{frameCount:Number(frames.value),frameDurationMS:Number(duration.value)}:{};
+  const body={revision:value.revision,mode:mode.value,url:url.value.trim(),model:model.value.trim(),quality:quality.value,size:size.value==="custom"?customSize.value.trim():size.value,options:{...animation,...(complexity.value?{complexity:complexity.value}:{}),referenceReserveUSD:referenceReserve.value,background:background.value,format:format.value,compression:Number(compression.value),count:Number(count.value),moderation:moderation.value,stream:stream.checked,partialImages:stream.checked?Number(partial.value):0,safetyIdentifier:identifier.value,proxyURL:proxy.value.trim(),timeoutSeconds:Number(timeout.value)},...(budget.disabled?{}:{monthlyBudgetUSD:budget.value}),customCostUSD:custom.disabled?"":custom.value,key:{action:action.value}};
   if(action.value==="replace")body.key.value=key.value;
   if(action.value==="clear"){if(!confirm.checked){showError("ai-error",new Error("请确认清除画图密钥。"));return;}body.key.confirm=true;}
   const generation=aiGeneration;aiBusyState(true);$("ai-error").hidden=true;
