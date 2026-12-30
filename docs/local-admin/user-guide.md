@@ -712,6 +712,8 @@ AI费用风险提示支持[调整本页提示阈值](model-request-statistics.md
 | [链接阅读](link-reading.md) | 发送 `读链接 https://example.com/ 请总结要点`。把示例网址换成一个公开网页的链接，每次限一个。省略问题时默认用中文总结。 |
 | [深度搜索](deep-search.md) | 发送 `深度搜索 月球背面有哪些探测任务？`，也可用 `深度思考搜索` 加空格和问题。每次独立搜索，追问时请写全问题。 |
 
+维护人员可单独运行[链接阅读和深度搜索的离线检查与真实服务测试](link-search-real-tests.md)。真实请求需要显式启用，可能计费。
+
 - [GPT Image 2.6 静态画图](aiimage-26.md)
 - [GIF 动图生成、帧数与预算](aiimage-gif.md)
 - [绘图用量、额度和服务商费用](aiimage-usage-costs.md)
