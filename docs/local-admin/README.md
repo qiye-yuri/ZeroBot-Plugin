@@ -181,6 +181,7 @@ R14文档导航整理已完成，上传及合并状态见[交付记录](github-d
 | 按会话进入插件设置 | [范围快捷入口](conversation-check.md#设置会话对应的插件范围r13)、[逐项保存草稿](plugin-save-all.md)、[导出用法](plugin-usage-export.md) |
 | 管理群、违禁词和申请事件 | [群管](group-management.md)、[违禁词](antiabuse.md)、[好友申请与群邀请](request-events.md) |
 | 使用B站和MC功能 | [B站](bilibili.md)、[MC服务器监控](minecraft-monitor.md) |
+| 用图片查找候选来源账号 | [鱼鱼找鸡](fish-find-chicken.md) · [验收与限制](fish-find-chicken-acceptance.md) |
 | 使用游戏、塔罗及角色库 | [钓鱼与配对](games-testing.md)、[猜词](word-games.md)、[塔罗与素材](media-plugins.md)、[角色库](role-library.md) |
 | 签到、自检或核对消息显示 | [签到与钱包](signin-wallet.md)、[自检与打断复读](status-and-repeat.md)、[发送者显示](message-senders.md) |
 
