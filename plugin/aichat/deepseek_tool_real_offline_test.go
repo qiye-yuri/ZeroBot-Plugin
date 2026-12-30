@@ -75,7 +75,7 @@ func TestToolCheckReadOnlyChatSelection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg, err := realToolConfig(t.Context(), path, true)
+	cfg, err := realToolConfig(t.Context(), path, "search")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +90,7 @@ func TestToolCheckReadOnlyChatSelection(t *testing.T) {
 	noSearch := linkFixture()
 	noSearch.WebSearch = nil
 	for _, input := range []string{missing, toolTestDB(t), toolTestDB(t, saved, saved), toolTestDB(t, bad), toolTestDB(t, noSearch)} {
-		if _, err := realToolConfig(t.Context(), input, true); err == nil {
+		if _, err := realToolConfig(t.Context(), input, "search"); err == nil {
 			t.Error("invalid configuration accepted")
 		}
 	}

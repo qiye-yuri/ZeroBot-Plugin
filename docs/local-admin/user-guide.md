@@ -737,6 +737,8 @@ AI费用风险提示支持[调整本页提示阈值](model-request-statistics.md
 
 配置、权限、费用和限制见表中各项说明。验证结果见[本批交付范围](voice-document-delivery.md)。
 
+维护人员可按[独立 TTS 测试说明](tts-real-test.md)验证合成并在本机试听。真实请求可能计费，测试不会向 QQ 发送语音。
+
 ## 角色卡
 
 登录后台后，可在「会话人物」中保存人物设定快照，再预览并复制到同一机器人的群或私聊。[使用步骤](conversation-persona.md#保存和复用角色卡) · [验证与交付范围](persona-cards-delivery.md)。卡片不包含聊天档案或记忆。

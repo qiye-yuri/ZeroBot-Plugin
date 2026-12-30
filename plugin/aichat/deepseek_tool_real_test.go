@@ -20,14 +20,16 @@ import (
 	"github.com/FloatTech/zbputils/chat"
 )
 
-var realDeepSeekTool = flag.String("real-deepseek-tool", "", "run one billable DeepSeek tool check: link or search")
+var realDeepSeekTool = flag.String("real-deepseek-tool", "", "run one billable DeepSeek tool check: link, search or tts")
 
 type realToolCheck func(context.Context, chat.AgentConfig, *http.Client) (string, bool, error)
 
-func testRealTool(t *testing.T, name, prefix string, check realToolCheck) {
+func realToolPaths(t *testing.T, name, prefix string) (string, string) {
 	t.Helper()
-	if *realDeepSeekTool != "" && *realDeepSeekTool != "link" && *realDeepSeekTool != "search" {
-		t.Fatal("-real-deepseek-tool accepts link or search")
+	switch *realDeepSeekTool {
+	case "", "link", "search", "tts":
+	default:
+		t.Fatal("-real-deepseek-tool accepts link, search or tts")
 	}
 	if *realDeepSeekTool != name {
 		t.Skipf("real %s check disabled; requires -real-deepseek-tool=%s", name, name)
@@ -36,6 +38,12 @@ func testRealTool(t *testing.T, name, prefix string, check realToolCheck) {
 	if strings.TrimSpace(db) == "" || strings.TrimSpace(out) == "" {
 		t.Fatalf("set %s_REAL_CONFIG_DB and %s_REAL_OUTPUT", prefix, prefix)
 	}
+	return db, out
+}
+
+func testRealTool(t *testing.T, name, prefix string, check realToolCheck) {
+	t.Helper()
+	db, out := realToolPaths(t, name, prefix)
 	if err := runRealTool(t.Context(), name, db, out, check, time.Now, http.DefaultTransport); err != nil {
 		t.Fatal(err)
 	}
@@ -51,7 +59,7 @@ func realToolPeak(at time.Time) bool {
 	return h >= 9 && h < 12 || h >= 14 && h < 18
 }
 
-func realToolConfig(ctx context.Context, path string, search bool) (chat.AgentConfig, error) {
+func realToolConfig(ctx context.Context, path, name string) (chat.AgentConfig, error) {
 	var empty chat.AgentConfig
 	abs, err := filepath.Abs(path)
 	if err != nil {
@@ -90,8 +98,15 @@ func realToolConfig(ctx context.Context, path string, search bool) (chat.AgentCo
 	if rows.Err() != nil || json.Unmarshal(found, &cfg) != nil {
 		return empty, errors.New("missing or invalid AI configuration")
 	}
-	if search && (cfg.WebSearch == nil || strings.TrimSpace(string(cfg.WebSearch.Key)) == "") {
-		return empty, errors.New("deep search configuration missing")
+	if (name == "search" || name == "tts") && (cfg.WebSearch == nil || strings.TrimSpace(string(cfg.WebSearch.Key)) == "") {
+		return empty, errors.New("search credential missing")
+	}
+	// Keep synthetic permissions and identities. TTS only uses the search key,
+	// independently of the Chat model and its configured routes.
+	isolated := linkFixture()
+	if name == "tts" {
+		isolated.WebSearch.Key = cfg.WebSearch.Key
+		return isolated, nil
 	}
 	cfg, err = cfg.ResolveModels()
 	if err != nil {
@@ -101,9 +116,6 @@ func realToolConfig(ctx context.Context, path string, search bool) (chat.AgentCo
 	if !ok || strings.TrimSpace(string(selected.Key)) == "" {
 		return empty, errors.New("expected official DeepSeek deepseek-flash Chat model")
 	}
-	// Keep synthetic scope and owner permissions. Never import real personas,
-	// session IDs, search credentials or alternative model routes.
-	isolated := linkFixture()
 	isolated.API, isolated.Key, isolated.Type, isolated.ModelName = selected.API, selected.Key, selected.Type, selected.ModelName
 	return isolated, nil
 }
@@ -133,86 +145,118 @@ type toolUsage struct {
 	} `json:"server_tool_use"`
 }
 
-func runRealTool(ctx context.Context, name, db, out string, check realToolCheck, now func() time.Time, next http.RoundTripper) error {
+type realToolAttempt struct {
+	start    time.Time
+	cfg      chat.AgentConfig
+	client   *http.Client
+	calls    int
+	status   *int
+	blocked  error
+	response bytes.Buffer // Only the JSON checks need to extract usage.
+}
+
+func startRealTool(ctx context.Context, name, db, out string, now func() time.Time, next http.RoundTripper) (*realToolAttempt, error) {
 	start := now()
 	if realToolPeak(start) {
-		return errors.New("real tool checks require off-peak hours in Beijing")
+		return nil, errors.New("real tool checks require off-peak hours in Beijing")
 	}
-	cfg, err := realToolConfig(ctx, db, name == "search")
+	cfg, err := realToolConfig(ctx, db, name)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if os.MkdirAll(out, 0700) != nil {
-		return errors.New("cannot create test output directory")
+		return nil, errors.New("cannot create test output directory")
 	}
 	if entries, err := os.ReadDir(out); err != nil || len(entries) != 0 {
-		return errors.New("use an empty output directory for each check")
+		return nil, errors.New("use an empty output directory for each check")
 	}
 	// The lock survives failed attempts. Reserve before writing any evidence.
 	if err := writeToolFile(out, "attempt.lock", []byte(name)); err != nil {
-		return err
+		return nil, err
 	}
 
-	var response bytes.Buffer
-	var blocked error
-	calls := 0
-	var status *int
-	client := &http.Client{Transport: linkTransport(func(req *http.Request) (*http.Response, error) {
-		if calls != 0 || req.Method != http.MethodPost || req.URL.String() != deepSeekToolEndpoint {
-			blocked = errors.New("unexpected or repeated tool request")
+	endpoint := deepSeekToolEndpoint
+	if name == "tts" {
+		endpoint = ttsEndpoint
+	}
+	a := &realToolAttempt{start: start, cfg: cfg}
+	a.client = &http.Client{Transport: linkTransport(func(req *http.Request) (*http.Response, error) {
+		if a.calls != 0 || req.Method != http.MethodPost || req.URL.String() != endpoint {
+			a.blocked = errors.New("unexpected or repeated tool request")
 		} else {
-			blocked = saveToolRequest(out, req)
+			a.blocked = saveToolRequest(out, req)
 		}
-		if blocked == nil {
-			blocked = req.Context().Err()
+		if a.blocked == nil {
+			a.blocked = req.Context().Err()
 		}
-		if blocked == nil && realToolPeak(now()) {
-			blocked = errors.New("peak hours started before the request")
+		if a.blocked == nil && realToolPeak(now()) {
+			a.blocked = errors.New("peak hours started before the request")
 		}
-		if blocked != nil {
+		if a.blocked != nil {
 			if req.Body != nil {
 				req.Body.Close()
 			}
-			return nil, blocked
+			return nil, a.blocked
 		}
-		calls++
+		a.calls++
 		resp, err := next.RoundTrip(req)
-		if err == nil {
-			status = &resp.StatusCode
+		if err != nil {
+			return nil, err
+		}
+		a.status = &resp.StatusCode
+		if name != "tts" {
 			// Observe only what the production path reads, including its 2 MiB bound.
 			resp.Body = struct {
 				io.Reader
 				io.Closer
-			}{io.TeeReader(resp.Body, &response), resp.Body}
+			}{io.TeeReader(resp.Body, &a.response), resp.Body}
 		}
-		return resp, err
+		return resp, nil
 	})}
-	answer, matched, checkErr := check(ctx, cfg, client)
+	return a, nil
+}
+
+func runRealTool(ctx context.Context, name, db, out string, check realToolCheck, now func() time.Time, next http.RoundTripper) error {
+	a, err := startRealTool(ctx, name, db, out, now, next)
+	if err != nil {
+		return err
+	}
+	answer, matched, checkErr := check(ctx, a.cfg, a.client)
 	var resultBody struct {
 		Usage   *toolUsage
 		Choices []struct {
 			Finish string `json:"finish_reason"`
 		}
 	}
-	complete := response.Len() <= deepSeekToolResponseLimit && json.Unmarshal(response.Bytes(), &resultBody) == nil
+	complete := a.response.Len() <= deepSeekToolResponseLimit && json.Unmarshal(a.response.Bytes(), &resultBody) == nil
 	if !complete {
 		resultBody.Usage = nil
 	}
-	failure := ""
-	switch {
-	case blocked != nil:
-		failure = "dispatch blocked"
-	case checkErr != nil || calls != 1 || status == nil || *status != http.StatusOK:
-		failure = "request or response validation failed"
-	case !complete || len(resultBody.Choices) != 1 || resultBody.Choices[0].Finish != "stop" || !matched:
+	failure := a.requestFailure(checkErr)
+	if failure == "" && (!complete || len(resultBody.Choices) != 1 || resultBody.Choices[0].Finish != "stop" || !matched) {
 		failure = "incomplete answer or sample expectations not met"
 	}
-	result := map[string]any{
-		"tool": name, "model": cfg.ModelName, "at": start, "elapsedMs": now().Sub(start).Milliseconds(),
-		"calls": calls, "httpStatus": status, "answer": cfg.Redact(answer), "usage": resultBody.Usage,
-		"passed": failure == "", "error": failure, "semanticReview": "pending",
-		"realQQMessagesSent": false, "realChatDataSent": false,
+	return a.finish(out, now(), failure, map[string]any{
+		"tool": name, "model": a.cfg.ModelName, "answer": a.cfg.Redact(answer),
+		"usage": resultBody.Usage, "semanticReview": "pending",
+	})
+}
+
+func (a *realToolAttempt) requestFailure(err error) string {
+	if a.blocked != nil {
+		return "dispatch blocked"
 	}
+	if err != nil || a.calls != 1 || a.status == nil || *a.status != http.StatusOK {
+		return "request or response validation failed"
+	}
+	return ""
+}
+
+func (a *realToolAttempt) finish(out string, end time.Time, failure string, result map[string]any) error {
+	result["at"], result["elapsedMs"] = a.start, end.Sub(a.start).Milliseconds()
+	result["calls"], result["httpStatus"] = a.calls, a.status
+	result["passed"], result["error"] = failure == "", failure
+	result["realQQMessagesSent"], result["realChatDataSent"] = false, false
 	b, err := json.MarshalIndent(result, "", "  ")
 	if err != nil {
 		return errors.New("cannot encode test result")
@@ -220,8 +264,8 @@ func runRealTool(ctx context.Context, name, db, out string, check realToolCheck,
 	if err := writeToolFile(out, "result.json", b); err != nil {
 		return err
 	}
-	if blocked != nil {
-		return blocked
+	if a.blocked != nil {
+		return a.blocked
 	}
 	if failure != "" {
 		return errors.New("single tool check failed; inspect local result before any new attempt")
