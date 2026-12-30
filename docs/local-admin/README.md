@@ -182,6 +182,7 @@ R14文档导航整理已完成，上传及合并状态见[交付记录](github-d
 | 管理群、违禁词和申请事件 | [群管](group-management.md)、[违禁词](antiabuse.md)、[好友申请与群邀请](request-events.md) |
 | 使用B站和MC功能 | [B站](bilibili.md)、[MC服务器监控](minecraft-monitor.md) |
 | 用图片查找候选来源账号 | [鱼鱼找鸡](fish-find-chicken.md) · [验收与限制](fish-find-chicken-acceptance.md) |
+| 在 QQ 画图、重绘或查看队列 | [命令速查](user-guide.md#本地画图和-ai画图) · [本地画图](aiimage-local.md) · [云端画图](aiimage.md) · [QQ 与后台帮助](aiimage-qq-help.md) |
 | 使用游戏、塔罗及角色库 | [钓鱼与配对](games-testing.md)、[猜词](word-games.md)、[塔罗与素材](media-plugins.md)、[角色库](role-library.md) |
 | 签到、自检或核对消息显示 | [签到与钱包](signin-wallet.md)、[自检与打断复读](status-and-repeat.md)、[发送者显示](message-senders.md) |
 
