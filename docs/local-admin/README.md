@@ -286,6 +286,8 @@ R14文档导航整理已完成，上传及合并状态见[交付记录](github-d
 
 [独立ASR](asr.md) · [独立TTS](tts.md) · [OCR](ocr.md) · [文件问答](document-qa.md) · [引用语音](quoted-voice.md)。配置、权限、费用及限制见各使用页；[本批交付范围](voice-document-delivery.md)单独记录验证结果。
 
+维护人员可参考[独立 TTS 的离线检查和真实服务测试](tts-real-test.md)。真实请求单独启用，可能计费。
+
 ## 角色卡
 
 登录后台后，可在「会话人物」中保存人物设定快照，再预览并复制到同一机器人的群或私聊。[使用步骤](conversation-persona.md#保存和复用角色卡) · [验证与交付范围](persona-cards-delivery.md)。卡片不包含聊天档案或记忆。

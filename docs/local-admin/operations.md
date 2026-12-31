@@ -310,6 +310,8 @@ Agent 已取消固定对话/行动轮数限制，并将事件与动作结果保�
 
 需要检查链接阅读或深度搜索时，先按[专项测试说明](link-search-real-tests.md)做离线回归。真实服务测试单独启用，使用只读配置快照和独立输出目录，可能产生费用。
 
+检查独立语音合成时，按[TTS 测试说明](tts-real-test.md)先做离线回归。真实合成需显式选择 `tts`，使用搜索密钥，可能计费。请把音频和结果留在独立的本机目录。
+
 从仓库根目录执行 `CGO_ENABLED=0` 环境下的 `go run scripts/test-admin-system.go -mode restart`，可重复验证三类备份恢复后的实际 Windows 进程重启、后台端口/关闭、凭据保留和旧会话拒绝。脚本新建独立目录和模拟 OneBot，不把日常配置用于恢复演练，不要求 QQ 重新登录。
 
 `go run scripts/test-admin-system.go -mode performance` 顺序运行四组持续性能测量，每组默认预热一分钟、采样五分钟，总运行时间约 25 分钟。结果位于 `.local/admin-system/`，只测机器人进程和后台接口，不包含浏览器渲染、真实模型或 Windows 计划任务。执行方式、结果和限制见 [Windows 系统验收](system-acceptance-2026-10-02.md)。
