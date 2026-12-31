@@ -24,7 +24,7 @@ cleanup() {
   trap - EXIT
   if ((status != 0)); then
     compose ps --all || true
-    compose logs --tail 80 bot | grep -Ei 'panic:|fatal|\.go:[0-9]+' || true
+    compose logs --tail 80 bot | grep -Ei 'panic:|fatal|error|failed|denied|not found|no such|\.go:[0-9]+|失败' || true
   fi
   compose down --timeout 15 || status=1
   if [[ $mode == rollback ]]; then

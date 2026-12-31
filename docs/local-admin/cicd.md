@@ -41,7 +41,7 @@ git rev-parse HEAD
 
 - [构建脚本](../../scripts/ci-linux.sh) 从 `go.mod` 使用项目指定的 Go 版本。`go generate main.go` 生成插件优先级需要的内嵌文件。`go test ./internal/...` 覆盖当前平台可用的内部包。第三方服务、付费模型和需要真实账号的测试不在本流程里。
 - [资源脚本](../../deploy/linux/assets.sh) 从 Git 记录的 `data` 子模块提交只下载 [清单](../../deploy/linux/assets.sha256) 中的 7 个启动资源。用原始字节校验，不能用转换了换行符的工作区文件替换。更新子模块时同步复核清单。
-- [Dockerfile](../../deploy/linux/Dockerfile) 使用锁定摘要的 Node Alpine 基础镜像。构建上下文只放 Linux 程序和 LICENSE。程序已内嵌后台页面。图片、字体、插件数据、配置和数据库均不从本地打包。容器需要预先准备的工作目录，不能只拉一个镜像就连接 QQ。
+- [Dockerfile](../../deploy/linux/Dockerfile) 使用锁定摘要的 Node 24 Debian 精简镜像。即使关闭 CGO，当前程序的动态加载依赖仍需要 glibc。构建上下文只放 Linux 程序和 LICENSE。程序已内嵌后台页面。图片、字体、插件数据、配置和数据库均不从本地打包。容器需要预先准备的工作目录，不能只拉一个镜像就连接 QQ。
 - `sha-<完整提交号>` 便于从版本找到代码。实际部署使用 `ghcr.io/qiye-yuri/zerobot-plugin@sha256:<64位摘要>`。流水线还检查镜像 ID 和源码提交标签，发布时不重新编译。
 
 ## 在独立 Linux 环境复现
