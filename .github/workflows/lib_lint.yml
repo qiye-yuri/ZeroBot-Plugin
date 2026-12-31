@@ -11,7 +11,6 @@ on:
       go-version:
         required: false
         type: string
-        default: '^1.26'
       fetch-depth:
         required: false
         type: number
@@ -23,30 +22,53 @@ on:
 jobs:
   golangci:
     name: Run Lint
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
-      - name: Set up Go
-        uses: actions/setup-go@master
-        with:
-          go-version: "${{ inputs.go-version }}"
-
       - name: Check out code into the Go module directory
-        uses: actions/checkout@master
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.ref }}
           fetch-depth: ${{ inputs.fetch-depth }}
           submodules: ${{ inputs.submodules }}
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ inputs.go-version }}
+          go-version-file: go.mod
 
       - name: Prepare Necessary Runtime Files
         run: |
           go generate main.go
-          go mod tidy
+          go mod download
 
-      - name: Run Lint
-        uses: golangci/golangci-lint-action@master
-        with:
-          version: latest
-          install-mode: goinstall
+      - name: Install golangci-lint and verify the release
+        working-directory: ${{ runner.temp }}
+        run: |
+          archive=golangci-lint-2.16.0-linux-amd64.tar.gz
+          curl -fsSL --retry 3 "https://github.com/golangci/golangci-lint/releases/download/v2.16.0/$archive" -o "$archive"
+          echo "9bb2f6f4a1d527a30f4dbf185efcb6435e86578f3bef62eb0a476467ca15e758  $archive" | sha256sum -c -
+          tar -xzf "$archive" golangci-lint-2.16.0-linux-amd64/golangci-lint
+          echo "$RUNNER_TEMP/golangci-lint-2.16.0-linux-amd64" >> "$GITHUB_PATH"
+
+      - name: Report the whole tree and enforce lint on changed lines
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          FIX: ${{ inputs.commit_back }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          golangci-lint version
+          golangci-lint run --fix=false --issues-exit-code=0 --max-issues-per-linter=0 --max-same-issues=0 \
+            --output.text.print-issued-lines=false | tee "$RUNNER_TEMP/full-lint.txt"
+          echo '### Full repository lint report' >> "$GITHUB_STEP_SUMMARY"
+          tail -n 40 "$RUNNER_TEMP/full-lint.txt" | sed -n '/^[0-9][0-9]* issues\{0,1\}[.:]/,$p' >> "$GITHUB_STEP_SUMMARY"
+          if [[ -z "$BASE" || "$BASE" =~ ^0+$ ]]; then BASE=$(git rev-parse HEAD^); fi
+          base=$(git merge-base HEAD "$BASE")
+          echo "Checking changed lines since $base" >> "$GITHUB_STEP_SUMMARY"
+          golangci-lint run --new-from-rev="$base" --fix="$FIX"
 
       - name: Commit back
         if: ${{ inputs.commit_back }}
@@ -54,7 +76,7 @@ jobs:
         run: |
           git config --local user.name 'github-actions[bot]'
           git config --local user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add --all
+          git add -u -- '*.go' go.mod go.sum
           git commit -m "chore(lint): 改进代码样式"
 
       - name: Create Pull Request

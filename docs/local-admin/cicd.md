@@ -14,6 +14,12 @@
 
 `pull_request` 指向 `master` 时只做第一项。后两项显示跳过是正常现象。只有在 `qiye-yuri/ZeroBot-Plugin` 向 `codex/aibot-cicd` 或 `master` 的推送才会发布并演练。发布任务独有 `packages: write` 权限。拉取任务只读，两个任务都用 GitHub 临时签发的令牌，无需把个人访问令牌写进仓库。
 
+### 如何看原有的 PR Check
+
+同一个 PR 还会触发原有的跨平台检查。它使用 [共享检查流程](../../.github/workflows/lib_lint.yml) 和 [v2 规则](../../.golangci.yml)。先在日志列出全仓告警，把各规则的数量写入 Summary，再从共同祖先开始检查改动行。已有告警会出现在全量报告中，新增违规会阻断 PR。工具执行失败同样阻断。不要把改动行通过理解为仓库已经没有告警。
+
+本地装好 golangci-lint 2.16.0 后，可运行 `go generate main.go`，再执行 `golangci-lint run --new-from-rev=origin/master --fix=false`。独立执行 `golangci-lint run --fix=false` 可以查看全量问题。
+
 ## 在 Windows 上练一次
 
 需要有仓库写权限以及 Git 推送工作流文件的权限。在独立的开发副本中运行，先确认第一条命令输出 `codex/aibot-cicd`，第二条指向自己的仓库。每一次推送到这个分支都会尝试发布候选镜像。
