@@ -8,8 +8,9 @@ mode=${2:-rollback}
 [[ $mode == smoke || $mode == rollback ]]
 [[ $(id -u) != 0 ]] || { echo 'Use a non-root user with Docker access' >&2; exit 1; }
 good_id=$(docker image inspect "$good" --format '{{.Id}}')
-lab=$(mktemp -d)
-project="aibot-$(basename "$lab" | tr '[:upper:]' '[:lower:]')"
+lab=$(mktemp -d -t aibot-XXXXXXXXXXXX)
+project=$(basename "$lab" | tr '[:upper:]' '[:lower:]')
+[[ $project =~ ^aibot-[a-z0-9]{12}$ ]]
 bad="$project:unhealthy"
 export AIBOT_IMAGE="$good" AIBOT_STATE="$lab/state"
 AIBOT_UID=$(id -u)
@@ -26,7 +27,9 @@ cleanup() {
     compose logs --tail 80 bot | grep -Ei 'panic:|fatal|\.go:[0-9]+' || true
   fi
   compose down --timeout 15 || status=1
-  if [[ $mode == rollback ]]; then docker image rm "$bad" >/dev/null 2>&1 || true; fi
+  if [[ $mode == rollback ]]; then
+    docker image rm "$bad" "$project:base" >/dev/null 2>&1 || true
+  fi
   rm -rf -- "$lab"
   exit "$status"
 }
@@ -62,7 +65,8 @@ if [[ $mode == smoke ]]; then exit 0; fi
 
 # Inject a separate local-only image with a running process but no HTTP service.
 # It modifies a sentinel to prove the rollback restores state as well as the image.
-docker build --network=none --pull=false --build-arg "BASE=$good" -t "$bad" - <<'EOF'
+docker image tag "$good_id" "$project:base"
+docker build --network=none --pull=false --build-arg "BASE=$project:base" -t "$bad" - <<'EOF'
 ARG BASE
 FROM ${BASE}
 ENTRYPOINT ["/bin/sh","-ec","echo snapshot-broken > marker; exec sleep 180"]
