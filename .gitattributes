@@ -1,2 +1,5 @@
 *.pb linguist-language=go
 third_party/go-onebot-agent/README.md text eol=lf
+deploy/linux/** text eol=lf
+scripts/ci-linux.sh text eol=lf
+.github/workflows/aibot.yml text eol=lf

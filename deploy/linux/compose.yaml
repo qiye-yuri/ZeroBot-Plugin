@@ -1,0 +1,19 @@
+services:
+  bot:
+    image: ${AIBOT_IMAGE:?Set the exact image to deploy}
+    pull_policy: never
+    user: "${AIBOT_UID:?Set the data owner}:${AIBOT_GID:?Set the data group}"
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=128m
+    volumes:
+      - type: bind
+        source: ${AIBOT_STATE:?Set an isolated directory}
+        target: /srv/aibot
+        bind:
+          create_host_path: false
+    stop_grace_period: 15s
+    restart: "no"

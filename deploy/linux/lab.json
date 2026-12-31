@@ -1,0 +1,14 @@
+{
+  "zero": {
+    "nickname": ["aibot-ci"],
+    "command_prefix": "/",
+    "super_users": [10000001],
+    "ring_len": 4096,
+    "latency": 10000000,
+    "max_process_time": 240000000000,
+    "mark_message": false
+  },
+  "ws": [],
+  "wss": [{"URL": "ws://127.0.0.1:16701", "AccessToken": "synthetic-lab-only"}],
+  "force_base64_file": true
+}

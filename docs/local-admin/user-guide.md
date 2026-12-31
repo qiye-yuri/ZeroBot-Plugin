@@ -154,6 +154,8 @@ MC查询与手动订阅见[服务器监控说明](minecraft-monitor.md)；钓鱼
 
 ## 启动与登录
 
+想从源码打包并测试 Linux 候选版，请先看 [CI/CD 入门和回滚演练](cicd.md)。演练使用模拟 OneBot，不需要登录 QQ。下面的步骤用于日常 Windows 环境。
+
 首次从源码安装：初始化data子模块，使用Go 1.26.1或满足go.mod要求的工具链编译，再按[Windows OneBot](onebot-windows.md)安装并配置本机QQ接入。下面的启动步骤适用于本机配置已经准备好的环境。
 
 ```powershell

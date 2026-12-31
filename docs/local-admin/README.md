@@ -142,6 +142,8 @@ R14文档导航整理已完成，上传及合并状态见[交付记录](github-d
 
 ## 按操作查找
 
+- [aibot 从提交到回滚](cicd.md) 介绍 GitHub Actions、GHCR 和临时 Linux 主机上的 Docker Compose 演练。
+
 ### 安装与运行维护
 
 | 要做的事 | 使用说明 |
